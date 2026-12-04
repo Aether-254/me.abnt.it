@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/auth.svelte';
 	import { site } from '$lib/site';
+	import ReactionBar from '$lib/components/ReactionBar.svelte';
 	import {
 		applyAnnotationHighlights,
 		captureSelection,
@@ -13,7 +14,7 @@
 		formatAnnotationComment,
 		formatDiscussionTitle
 	} from '$lib/annotations/format';
-	import type { Annotation, AnnotationsResponse, ReactionContent } from '$lib/annotations/types';
+	import type { Annotation, AnnotationsResponse, ReactionContent, ReactionGroup } from '$lib/annotations/types';
 
 	let { slug, title }: { slug: string; title: string } = $props();
 
@@ -21,21 +22,9 @@
 	const FALLBACK_DISCUSSIONS_URL =
 		'https://github.com/Aether-254/me.abnt.it/discussions/categories/announcements';
 
-	const REACTION_EMOJI: Record<ReactionContent, string> = {
-		THUMBS_UP: '👍',
-		HEART: '❤️',
-		HOORAY: '🎉',
-		LAUGH: '😄',
-		ROCKET: '🚀',
-		EYES: '👀'
-	};
-
 	let annotations = $state<Annotation[]>([]);
 	let discussionUrl = $state<string | null>(null);
 	let loading = $state(true);
-
-	// Bottom all-annotations section expand state
-	let allExpanded = $state(true);
 
 	// Floating "批注" pill state
 	let floatingSelection = $state<CapturedSelection | null>(null);
@@ -73,7 +62,6 @@
 			: annotations
 	);
 
-	// Primary anchor of the currently viewed passage so users can add a 2nd/Nth annotation directly
 	const activePassageAnchor = $derived.by(() => {
 		if (!selectedIds || visibleAnnotations.length === 0) return null;
 		const first = visibleAnnotations[0];
@@ -169,7 +157,10 @@
 		}
 	}
 
-	function startGitHubLogin(pendingAnchor?: { exact: string; prefix: string; suffix: string }, pendingComment?: string) {
+	function startGitHubLogin(
+		pendingAnchor?: { exact: string; prefix: string; suffix: string },
+		pendingComment?: string
+	) {
 		const anchorToSave = pendingAnchor ?? draftSelection;
 		const commentToSave = pendingComment ?? draftComment;
 		if (anchorToSave) {
@@ -329,45 +320,66 @@
 		}
 	}
 
-	async function toggleReaction(ann: Annotation, content: ReactionContent, currentlyActive: boolean) {
+	function patchReactionGroups(
+		list: ReactionGroup[] | undefined,
+		content: ReactionContent,
+		nextActive: boolean
+	): ReactionGroup[] {
+		const groups = list ?? [];
+		const exists = groups.some((g) => g.content === content);
+		if (!exists) {
+			return [...groups, { content, count: nextActive ? 1 : 0, viewerHasReacted: nextActive }];
+		}
+		return groups.map((g) =>
+			g.content === content
+				? {
+						...g,
+						viewerHasReacted: nextActive,
+						count: Math.max(0, g.count + (nextActive ? 1 : -1))
+					}
+				: g
+		);
+	}
+
+	async function toggleReaction(
+		annId: string,
+		content: ReactionContent,
+		currentlyActive: boolean,
+		replyId?: string
+	) {
 		if (!auth.user) {
 			if (auth.oauthEnabled) auth.login();
 			else showToast('请先登录 GitHub 后再回应', 'error');
 			return;
 		}
+
+		const subjectId = replyId ?? annId;
 		const nextActive = !currentlyActive;
-		annotations = annotations.map((a) =>
-			a.id === ann.id
-				? {
-						...a,
-						reactions: a.reactions.map((g) =>
-							g.content === content
-								? { ...g, viewerHasReacted: nextActive, count: Math.max(0, g.count + (nextActive ? 1 : -1)) }
-								: g
-						)
-					}
-				: a
-		);
+		const apply = (active: boolean) => {
+			annotations = annotations.map((a) => {
+				if (a.id !== annId) return a;
+				if (!replyId) {
+					return { ...a, reactions: patchReactionGroups(a.reactions, content, active) };
+				}
+				return {
+					...a,
+					replies: a.replies.map((r) =>
+						r.id === replyId ? { ...r, reactions: patchReactionGroups(r.reactions, content, active) } : r
+					)
+				};
+			});
+		};
+
+		apply(nextActive);
 		try {
 			const res = await fetch('/api/reactions', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ subjectId: ann.id, content, active: nextActive })
+				body: JSON.stringify({ subjectId, content, active: nextActive })
 			});
 			if (!res.ok) throw new Error('failed');
 		} catch {
-			annotations = annotations.map((a) =>
-				a.id === ann.id
-					? {
-							...a,
-							reactions: a.reactions.map((g) =>
-								g.content === content
-									? { ...g, viewerHasReacted: currentlyActive, count: Math.max(0, g.count + (currentlyActive ? 1 : -1)) }
-									: g
-							)
-						}
-					: a
-			);
+			apply(currentlyActive);
 			showToast('更新回应失败', 'error');
 		}
 	}
@@ -383,7 +395,6 @@
 	onMount(() => {
 		let cancelled = false;
 
-		// Restore pending draft if returning from GitHub OAuth
 		try {
 			const savedRaw = sessionStorage.getItem(DRAFT_STORAGE_KEY);
 			if (savedRaw) {
@@ -523,114 +534,50 @@
 	});
 </script>
 
-<!-- Bottom "查看所有批注" Section (Giscus style, integrated right above Comments) -->
-<section aria-labelledby="annotations-section-title" class="mx-auto max-w-3xl px-6 pb-8">
-	<div class="border-t border-line pt-10">
-		<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+<!-- Compact bottom bar to open all annotations in the slide-over sidebar -->
+<section aria-label="文章批注入口" class="mx-auto max-w-3xl px-6 pb-8">
+	<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel px-4 py-3.5">
+		<div class="flex items-center gap-3">
+			<span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-subtle text-accent">
+				<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" class="h-4 w-4">
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						d="M3.5 5.25A2.25 2.25 0 0 1 5.75 3h8.5A2.25 2.25 0 0 1 16.5 5.25v6.5A2.25 2.25 0 0 1 14.25 14H8.6l-3.45 2.75A.5.5 0 0 1 4.35 16.36V14h-.1A2.25 2.25 0 0 1 3.5 11.75v-6.5Z"
+					/>
+					<path stroke-linecap="round" d="M7 7.5h6M7 10.25h3.75" />
+				</svg>
+			</span>
 			<div>
-				<p class="eyebrow mb-1.5">划词即可批注</p>
-				<h2 id="annotations-section-title" class="text-2xl font-semibold">
-					批注{#if !loading}<span class="ml-2 font-sans text-sm font-normal text-muted">({annotations.length})</span>{/if}
-				</h2>
-			</div>
-			<div class="flex items-center gap-3 text-sm">
-				{#if !loading && annotations.length > 0}
-					<button
-						type="button"
-						onclick={() => (allExpanded = !allExpanded)}
-						class="cursor-pointer rounded-md border border-line bg-panel px-3 py-1 text-xs text-muted transition hover:border-accent hover:text-accent"
-					>
-						{allExpanded ? '收起全部批注' : `查看所有批注 (${annotations.length})`}
-					</button>
-				{/if}
-				<a
-					href={discussionUrl ?? FALLBACK_DISCUSSIONS_URL}
-					target="_blank"
-					rel="noreferrer"
-					class="text-xs text-muted hover:text-accent"
-				>
-					在 GitHub 查看 &nearr;
-				</a>
+				<p class="text-sm font-medium text-fg">
+					批注{#if !loading}<span class="ml-1.5 font-mono text-xs font-normal text-muted">({annotations.length})</span>{/if}
+				</p>
+				<p class="text-xs text-muted">选中正文任意文字即可添加批注</p>
 			</div>
 		</div>
 
-		{#if loading}
-			<p role="status" class="text-sm text-muted">正在加载批注…</p>
-		{:else if annotations.length === 0}
-			<p class="rounded-xl border border-line bg-panel px-4 py-3.5 text-sm text-muted">
-				暂无批注。在上方文章中选中任意文字，点击弹出的「批注」按钮即可添加第一条批注。
-			</p>
-		{:else if allExpanded}
-			<ol class="flex flex-col gap-3.5">
-				{#each annotations as ann (ann.id)}
-					<li class="overflow-hidden rounded-xl border border-line bg-panel">
-						<div class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2 text-xs">
-							<div class="flex items-center gap-2">
-								<a
-									href={ann.author.url}
-									target="_blank"
-									rel="noreferrer"
-									class="inline-flex items-center gap-2 font-medium text-fg hover:text-accent"
-								>
-									<img src={ann.author.avatarUrl} alt={ann.author.login} class="h-5 w-5 rounded-full" />
-									<span>{ann.author.login}</span>
-								</a>
-								{#if ann.author.login === site.handle}
-									<span class="rounded-full border border-accent/40 bg-accent-subtle px-2 py-0.5 text-[11px] font-medium text-accent">
-										作者
-									</span>
-								{/if}
-								<a href={ann.url} target="_blank" rel="noreferrer" class="text-muted hover:text-accent">
-									{formatTime(ann.createdAt)}
-								</a>
-							</div>
-							<div class="flex items-center gap-3">
-								<button
-									type="button"
-									onclick={() => scrollToAnnotation(ann.id)}
-									class="cursor-pointer text-muted hover:text-accent"
-								>
-									定位原文 ↑
-								</button>
-								<button
-									type="button"
-									onclick={() => openReader([ann.id])}
-									class="cursor-pointer text-muted hover:text-accent"
-								>
-									展开 / 追加
-								</button>
-							</div>
-						</div>
-
-						<div class="px-4 py-3">
-							{#if ann.quote}
-								<button
-									type="button"
-									onclick={() => scrollToAnnotation(ann.id)}
-									class="mb-2.5 block w-full cursor-pointer border-l-2 border-accent/70 pl-3 text-left text-xs leading-relaxed text-muted hover:text-fg"
-								>
-									{ann.quote}
-								</button>
-							{/if}
-							<p class="whitespace-pre-wrap text-sm leading-relaxed text-fg">{ann.comment}</p>
-
-							{#if ann.replies.length > 0}
-								<div class="mt-2.5 flex items-center gap-2 text-xs text-muted">
-									<span>{ann.replies.length} 条回复</span>
-									<button
-										type="button"
-										onclick={() => openReader([ann.id])}
-										class="cursor-pointer text-accent hover:underline"
-									>
-										查看回复
-									</button>
-								</div>
-							{/if}
-						</div>
-					</li>
-				{/each}
-			</ol>
-		{/if}
+		<div class="flex items-center gap-2.5">
+			<button
+				type="button"
+				onclick={() => openReader(null)}
+				class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-bg px-3.5 py-1.5 text-xs font-medium text-fg transition hover:border-accent hover:text-accent"
+			>
+				<span>查看所有批注</span>
+				{#if !loading && annotations.length > 0}
+					<span class="rounded-full bg-accent-subtle px-1.5 py-0.2 font-mono text-[11px] text-accent">
+						{annotations.length}
+					</span>
+				{/if}
+			</button>
+			<a
+				href={discussionUrl ?? FALLBACK_DISCUSSIONS_URL}
+				target="_blank"
+				rel="noreferrer"
+				class="text-xs text-muted hover:text-accent"
+			>
+				GitHub &nearr;
+			</a>
+		</div>
 	</div>
 </section>
 
@@ -681,7 +628,7 @@
 	</button>
 {/if}
 
-<!-- Giscus-styled slide-over drawer for composing or reading annotations -->
+<!-- Giscus-styled slide-over sidebar for composing or reading annotations -->
 {#if drawerMode !== 'closed'}
 	<div
 		data-annotation-ui
@@ -692,7 +639,7 @@
 	>
 		<button
 			type="button"
-			aria-label="关闭批注面板"
+			aria-label="关闭批注侧边栏"
 			class="flex-1 cursor-default"
 			onclick={closeDrawer}
 		></button>
@@ -736,8 +683,8 @@
 
 			<div class="flex-1 overflow-y-auto px-4 py-4">
 				{#if drawerMode === 'compose' && draftSelection}
-					<div class="overflow-hidden rounded-xl border border-line bg-panel">
-						<div class="flex items-center justify-between border-b border-line bg-subtle px-4 py-2.5 text-xs text-muted">
+					<div class="rounded-xl border border-line bg-panel">
+						<div class="flex items-center justify-between rounded-t-xl border-b border-line bg-subtle px-4 py-2.5 text-xs text-muted">
 							<span class="font-medium text-fg">新建批注</span>
 							{#if auth.user}
 								<div class="flex items-center gap-2">
@@ -816,8 +763,8 @@
 					{:else}
 						<ol class="flex flex-col gap-3.5">
 							{#each visibleAnnotations as ann (ann.id)}
-								<li class="overflow-hidden rounded-xl border border-line bg-panel">
-									<div class="flex items-center justify-between gap-2 border-b border-line bg-subtle px-3.5 py-2 text-xs">
+								<li class="rounded-xl border border-line bg-panel">
+									<div class="flex items-center justify-between gap-2 rounded-t-xl border-b border-line bg-subtle px-3.5 py-2 text-xs">
 										<div class="flex items-center gap-2">
 											<a
 												href={ann.author.url}
@@ -853,37 +800,11 @@
 										<p class="whitespace-pre-wrap text-sm leading-relaxed text-fg">{ann.comment}</p>
 
 										<div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-											<div class="flex flex-wrap items-center gap-1.5">
-												{#each ann.reactions.filter((r) => r.count > 0) as r (r.content)}
-													<button
-														type="button"
-														onclick={() => toggleReaction(ann, r.content, r.viewerHasReacted)}
-														class="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
-														class:border-accent={r.viewerHasReacted}
-														class:bg-accent-subtle={r.viewerHasReacted}
-														class:text-accent={r.viewerHasReacted}
-														class:border-line={!r.viewerHasReacted}
-														class:bg-bg={!r.viewerHasReacted}
-														class:text-muted={!r.viewerHasReacted}
-													>
-														<span>{REACTION_EMOJI[r.content]}</span>
-														<span class="font-mono">{r.count}</span>
-													</button>
-												{/each}
-												{#if auth.user}
-													<button
-														type="button"
-														onclick={() => {
-															const up = ann.reactions.find((r) => r.content === 'THUMBS_UP');
-															toggleReaction(ann, 'THUMBS_UP', Boolean(up?.viewerHasReacted));
-														}}
-														title="点赞"
-														class="inline-flex cursor-pointer items-center rounded-full border border-line bg-bg px-1.5 py-0.5 text-[11px] text-muted hover:border-accent hover:text-accent"
-													>
-														👍
-													</button>
-												{/if}
-											</div>
+											<ReactionBar
+												reactions={ann.reactions}
+												compact
+												onToggle={(content, active) => toggleReaction(ann.id, content, active)}
+											/>
 
 											{#if auth.user}
 												<button
@@ -909,7 +830,7 @@
 									</div>
 
 									{#if ann.replies.length > 0 || replyTargetId === ann.id}
-										<div class="border-t border-line bg-subtle/60 px-3.5 py-2.5">
+										<div class="rounded-b-xl border-t border-line bg-subtle/60 px-3.5 py-2.5">
 											{#if ann.replies.length > 0}
 												<ol class="flex flex-col gap-2.5">
 													{#each ann.replies as rep (rep.id)}
@@ -919,6 +840,13 @@
 																<span>{formatTime(rep.createdAt)}</span>
 															</div>
 															<p class="whitespace-pre-wrap leading-relaxed text-fg">{rep.body}</p>
+															<div class="mt-1.5">
+																<ReactionBar
+																	reactions={rep.reactions ?? []}
+																	compact
+																	onToggle={(content, active) => toggleReaction(ann.id, content, active, rep.id)}
+																/>
+															</div>
 														</li>
 													{/each}
 												</ol>
@@ -950,10 +878,9 @@
 						</ol>
 					{/if}
 
-					<!-- Allow posting a 2nd/Nth annotation directly on this same passage -->
 					{#if activePassageAnchor}
-						<div class="mt-4 overflow-hidden rounded-xl border border-line bg-panel">
-							<div class="flex items-center justify-between border-b border-line bg-subtle px-3.5 py-2 text-xs">
+						<div class="mt-4 rounded-xl border border-line bg-panel">
+							<div class="flex items-center justify-between rounded-t-xl border-b border-line bg-subtle px-3.5 py-2 text-xs">
 								<span class="font-medium text-fg">对这段文字再写一条批注</span>
 								{#if auth.user}
 									<span class="text-muted">@{auth.user.login}</span>

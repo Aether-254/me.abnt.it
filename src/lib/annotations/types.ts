@@ -1,4 +1,4 @@
-export type ReactionContent = 'THUMBS_UP' | 'HEART' | 'HOORAY' | 'LAUGH' | 'ROCKET' | 'EYES';
+export type ReactionContent = 'THUMBS_UP' | 'THUMBS_DOWN' | 'LAUGH' | 'HOORAY' | 'CONFUSED' | 'HEART' | 'ROCKET' | 'EYES';
 
 export interface ReactionGroup {
 	content: ReactionContent;

@@ -23,9 +23,11 @@ const GITHUB_GRAPHQL_URL = 'https://api.github.com/graphql';
 
 export const ALLOWED_REACTIONS: ReactionContent[] = [
 	'THUMBS_UP',
-	'HEART',
-	'HOORAY',
+	'THUMBS_DOWN',
 	'LAUGH',
+	'HOORAY',
+	'CONFUSED',
+	'HEART',
 	'ROCKET',
 	'EYES'
 ];

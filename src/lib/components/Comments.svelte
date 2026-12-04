@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/auth.svelte';
 	import { site } from '$lib/site';
+	import ReactionBar from '$lib/components/ReactionBar.svelte';
 	import type {
 		CommentsResponse,
 		DiscussionComment,
@@ -13,15 +14,6 @@
 
 	const FALLBACK_DISCUSSIONS_URL =
 		'https://github.com/Aether-254/me.abnt.it/discussions/categories/announcements';
-
-	const REACTION_EMOJI: Record<ReactionContent, string> = {
-		THUMBS_UP: '👍',
-		HEART: '❤️',
-		HOORAY: '🎉',
-		LAUGH: '😄',
-		ROCKET: '🚀',
-		EYES: '👀'
-	};
 
 	let loading = $state(true);
 	let errorMsg = $state<string | null>(null);
@@ -35,14 +27,11 @@
 	let replyTargetId = $state<string | null>(null);
 	let replyDraft = $state('');
 	let replySubmitting = $state(false);
-	let showReactionPicker = $state(false);
 
 	let toast = $state<{ message: string; kind: 'info' | 'error' } | null>(null);
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-	const totalCount = $derived(
-		comments.reduce((acc, c) => acc + 1 + c.replies.length, 0)
-	);
+	const totalCount = $derived(comments.reduce((acc, c) => acc + 1 + c.replies.length, 0));
 
 	function showToast(message: string, kind: 'info' | 'error' = 'info') {
 		clearTimeout(toastTimer);
@@ -154,11 +143,32 @@
 		}
 	}
 
+	function patchReactionGroups(
+		list: ReactionGroup[] | undefined,
+		content: ReactionContent,
+		nextActive: boolean
+	): ReactionGroup[] {
+		const groups = list ?? [];
+		const exists = groups.some((g) => g.content === content);
+		if (!exists) {
+			return [...groups, { content, count: nextActive ? 1 : 0, viewerHasReacted: nextActive }];
+		}
+		return groups.map((g) =>
+			g.content === content
+				? {
+						...g,
+						viewerHasReacted: nextActive,
+						count: Math.max(0, g.count + (nextActive ? 1 : -1))
+					}
+				: g
+		);
+	}
+
 	async function toggleReaction(
 		subjectId: string,
 		content: ReactionContent,
 		currentlyActive: boolean,
-		target: 'discussion' | string
+		scope: { kind: 'discussion' } | { kind: 'comment'; commentId: string } | { kind: 'reply'; commentId: string; replyId: string }
 	) {
 		if (!auth.user) {
 			if (auth.oauthEnabled) auth.login();
@@ -167,25 +177,28 @@
 		}
 
 		const nextActive = !currentlyActive;
-		const patchList = (list: ReactionGroup[]) =>
-			list.map((g) =>
-				g.content === content
-					? {
-							...g,
-							viewerHasReacted: nextActive,
-							count: Math.max(0, g.count + (nextActive ? 1 : -1))
-						}
-					: g
-			);
+		const apply = (active: boolean) => {
+			if (scope.kind === 'discussion') {
+				reactions = patchReactionGroups(reactions, content, active);
+			} else if (scope.kind === 'comment') {
+				comments = comments.map((c) =>
+					c.id === scope.commentId ? { ...c, reactions: patchReactionGroups(c.reactions, content, active) } : c
+				);
+			} else {
+				comments = comments.map((c) =>
+					c.id === scope.commentId
+						? {
+								...c,
+								replies: c.replies.map((r) =>
+									r.id === scope.replyId ? { ...r, reactions: patchReactionGroups(r.reactions, content, active) } : r
+								)
+							}
+						: c
+				);
+			}
+		};
 
-		if (target === 'discussion') {
-			reactions = patchList(reactions);
-		} else {
-			comments = comments.map((c) =>
-				c.id === target ? { ...c, reactions: patchList(c.reactions) } : c
-			);
-		}
-
+		apply(nextActive);
 		try {
 			const res = await fetch('/api/reactions', {
 				method: 'POST',
@@ -194,27 +207,7 @@
 			});
 			if (!res.ok) throw new Error('failed');
 		} catch {
-			// Revert optimistic update
-			if (target === 'discussion') {
-				reactions = reactions.map((g) =>
-					g.content === content
-						? { ...g, viewerHasReacted: currentlyActive, count: Math.max(0, g.count + (currentlyActive ? 1 : -1)) }
-						: g
-				);
-			} else {
-				comments = comments.map((c) =>
-					c.id === target
-						? {
-								...c,
-								reactions: c.reactions.map((g) =>
-									g.content === content
-										? { ...g, viewerHasReacted: currentlyActive, count: Math.max(0, g.count + (currentlyActive ? 1 : -1)) }
-										: g
-								)
-							}
-						: c
-				);
-			}
+			apply(currentlyActive);
 			showToast('更新回应失败', 'error');
 		}
 	}
@@ -243,62 +236,20 @@
 		</a>
 	</div>
 
-	<!-- Discussion Reactions Bar (Giscus style) -->
 	{#if discussionId}
-		<div class="mb-5 flex flex-wrap items-center gap-2">
-			<div class="relative">
-				<button
-					type="button"
-					onclick={() => (showReactionPicker = !showReactionPicker)}
-					aria-label="添加回应"
-					class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-panel px-2.5 py-1 text-xs text-muted transition hover:border-muted hover:text-fg"
-				>
-					<span>☺</span>
-					<span>+</span>
-				</button>
-				{#if showReactionPicker}
-					<div class="absolute top-full left-0 z-20 mt-1.5 flex items-center gap-1 rounded-full border border-line bg-panel px-2 py-1 shadow-lg">
-						{#each reactions as r (r.content)}
-							<button
-								type="button"
-								onclick={() => {
-									showReactionPicker = false;
-									if (discussionId) toggleReaction(discussionId, r.content, r.viewerHasReacted, 'discussion');
-								}}
-								class="cursor-pointer rounded-full px-1.5 py-0.5 text-sm transition hover:bg-subtle"
-								class:bg-accent-subtle={r.viewerHasReacted}
-							>
-								{REACTION_EMOJI[r.content]}
-							</button>
-						{/each}
-					</div>
-				{/if}
-			</div>
-
-			{#each reactions.filter((r) => r.count > 0) as r (r.content)}
-				<button
-					type="button"
-					onclick={() => {
-						if (discussionId) toggleReaction(discussionId, r.content, r.viewerHasReacted, 'discussion');
-					}}
-					class="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition"
-					class:border-accent={r.viewerHasReacted}
-					class:bg-accent-subtle={r.viewerHasReacted}
-					class:text-accent={r.viewerHasReacted}
-					class:border-line={!r.viewerHasReacted}
-					class:bg-panel={!r.viewerHasReacted}
-					class:text-muted={!r.viewerHasReacted}
-				>
-					<span>{REACTION_EMOJI[r.content]}</span>
-					<span class="font-mono">{r.count}</span>
-				</button>
-			{/each}
+		<div class="mb-5">
+			<ReactionBar
+				{reactions}
+				onToggle={(content, active) => {
+					if (discussionId) toggleReaction(discussionId, content, active, { kind: 'discussion' });
+				}}
+			/>
 		</div>
 	{/if}
 
 	<!-- Giscus-style Top Composer Box -->
-	<div class="mb-6 overflow-hidden rounded-xl border border-line bg-panel">
-		<div class="flex items-center justify-between border-b border-line bg-subtle px-4 py-2.5 text-xs text-muted">
+	<div class="mb-6 rounded-xl border border-line bg-panel">
+		<div class="flex items-center justify-between rounded-t-xl border-b border-line bg-subtle px-4 py-2.5 text-xs text-muted">
 			<span class="font-medium text-fg">发表评论</span>
 			{#if auth.user}
 				<div class="flex items-center gap-2">
@@ -359,7 +310,6 @@
 		</form>
 	</div>
 
-	<!-- Comments List -->
 	{#if loading}
 		<p role="status" class="text-sm text-muted">正在加载评论…</p>
 	{:else if errorMsg}
@@ -371,9 +321,8 @@
 	{:else}
 		<ol class="flex flex-col gap-4">
 			{#each comments as c (c.id)}
-				<li class="overflow-hidden rounded-xl border border-line bg-panel">
-					<!-- Giscus-style card header -->
-					<div class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2.5 text-xs">
+				<li class="rounded-xl border border-line bg-panel">
+					<div class="flex flex-wrap items-center justify-between gap-2 rounded-t-xl border-b border-line bg-subtle px-4 py-2.5 text-xs">
 						<div class="flex items-center gap-2">
 							<a
 								href={c.author.url}
@@ -398,7 +347,6 @@
 						</a>
 					</div>
 
-					<!-- Comment Body -->
 					<div class="px-4 py-3.5">
 						{#if c.bodyHTML}
 							<div class="gsc-markdown text-sm leading-relaxed text-fg">{@html c.bodyHTML}</div>
@@ -406,39 +354,13 @@
 							<p class="whitespace-pre-wrap text-sm leading-relaxed text-fg">{c.body}</p>
 						{/if}
 
-						<!-- Reactions & Reply action -->
 						<div class="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
-							<div class="flex flex-wrap items-center gap-1.5">
-								{#each c.reactions.filter((r) => r.count > 0) as r (r.content)}
-									<button
-										type="button"
-										onclick={() => toggleReaction(c.id, r.content, r.viewerHasReacted, c.id)}
-										class="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition"
-										class:border-accent={r.viewerHasReacted}
-										class:bg-accent-subtle={r.viewerHasReacted}
-										class:text-accent={r.viewerHasReacted}
-										class:border-line={!r.viewerHasReacted}
-										class:bg-bg={!r.viewerHasReacted}
-										class:text-muted={!r.viewerHasReacted}
-									>
-										<span>{REACTION_EMOJI[r.content]}</span>
-										<span class="font-mono text-[11px]">{r.count}</span>
-									</button>
-								{/each}
-								{#if auth.user}
-									<button
-										type="button"
-										onclick={() => {
-											const up = c.reactions.find((r) => r.content === 'THUMBS_UP');
-											toggleReaction(c.id, 'THUMBS_UP', Boolean(up?.viewerHasReacted), c.id);
-										}}
-										title="点赞"
-										class="inline-flex cursor-pointer items-center rounded-full border border-line bg-bg px-2 py-0.5 text-xs text-muted transition hover:border-accent hover:text-accent"
-									>
-										👍
-									</button>
-								{/if}
-							</div>
+							<ReactionBar
+								reactions={c.reactions}
+								compact
+								onToggle={(content, active) =>
+									toggleReaction(c.id, content, active, { kind: 'comment', commentId: c.id })}
+							/>
 
 							{#if auth.user}
 								<button
@@ -463,9 +385,8 @@
 						</div>
 					</div>
 
-					<!-- Threaded Replies (Giscus style) -->
 					{#if c.replies.length > 0 || replyTargetId === c.id}
-						<div class="border-t border-line bg-subtle/60 px-4 py-3">
+						<div class="rounded-b-xl border-t border-line bg-subtle/60 px-4 py-3">
 							{#if c.replies.length > 0}
 								<ol class="flex flex-col gap-3">
 									{#each c.replies as rep (rep.id)}
@@ -494,6 +415,18 @@
 											{:else}
 												<p class="whitespace-pre-wrap text-xs leading-relaxed text-fg">{rep.body}</p>
 											{/if}
+											<div class="mt-2">
+												<ReactionBar
+													reactions={rep.reactions ?? []}
+													compact
+													onToggle={(content, active) =>
+														toggleReaction(rep.id, content, active, {
+															kind: 'reply',
+															commentId: c.id,
+															replyId: rep.id
+														})}
+												/>
+											</div>
 										</li>
 									{/each}
 								</ol>
