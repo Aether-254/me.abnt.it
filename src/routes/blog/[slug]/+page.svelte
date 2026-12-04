@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Annotations from '$lib/components/Annotations.svelte';
 	import Comments from '$lib/components/Comments.svelte';
 	let { data } = $props();
 	const Post = $derived(data.component as any);
@@ -7,6 +8,7 @@
 <Post {...data.meta} />
 
 {#key data.meta.slug}
+	<Annotations slug={data.meta.slug} title={data.meta.title} />
 	<Comments slug={data.meta.slug} />
 {/key}
 

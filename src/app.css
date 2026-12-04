@@ -136,3 +136,20 @@ a.rounded-xl {
 		transform: none;
 	}
 }
+
+/* Inline reader annotations highlight */
+mark.annotation-mark {
+	background: color-mix(in oklab, var(--color-accent) 18%, transparent);
+	color: inherit;
+	border-bottom: 1.5px solid color-mix(in oklab, var(--color-accent) 55%, transparent);
+	border-radius: 0.2em;
+	padding: 0.05em 0.12em;
+	cursor: pointer;
+	transition: background-color 0.15s, border-color 0.15s;
+}
+
+mark.annotation-mark:hover,
+mark.annotation-mark[data-active='true'] {
+	background: color-mix(in oklab, var(--color-accent) 32%, transparent);
+	border-bottom-color: var(--color-accent);
+}

@@ -41,11 +41,23 @@ Pages CMS 的配置在 `.pages.yml`，直接读取和提交此仓库 `main` 分�
 
 Decap 的静态管理页和旧 OAuth 代理已移除；旧的 GitHub OAuth App 不再使用，可在确认迁移完成后自行撤销。
 
+### 文章批注
+
+在文章正文中选中任意文字，会弹出「批注」悬浮按钮，点击即可打开批注抽屉查看或发布批注。
+
+- 每篇文章对应一条独立的 GitHub Discussion，标题为 `annotations/<slug>`，正文含 `<!-- sha1: <sha1> -->` 校验标记，首次发布批注时由站点自动创建。
+- 每条批注以引用块 + 批注正文 + `#:~:text=前缀-,选中文字,-后缀` 原文定位链接保存在对应 Discussion 的评论中；页面加载时自动解析并在正文高亮展示。
+- 读者通过 GitHub OAuth 登录后以本人身份发布批注与回复；未配置 OAuth 时自动降级为「一键复制格式化 Markdown + 跳转 GitHub 讨论区」。
+
 ## 环境变量
 
 | 变量 | 用途 |
 | --- | --- |
-| `GITHUB_TOKEN` | 构建时拉取仓库列表，避免匿名限流（可选） |
+| `GITHUB_TOKEN` | 构建时拉取仓库列表，以及读取/自动创建 `annotations/<slug>` Discussion |
+| `GITHUB_CLIENT_ID` | GitHub OAuth App Client ID（用于读者登录发布批注） |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth App Client Secret（回调地址设为 `https://me.abnt.it/api/auth/callback`） |
+| `SESSION_SECRET` | 用于 AES-256-GCM 加密登录态 Cookie 的随机密钥（建议 32 字节以上） |
+| `GITHUB_ANNOTATIONS_CATEGORY_ID` | 批注 Discussion 分类 ID（可选，默认复用 `Announcements` 的 `DIC_kwDOUjpyAM4DLgPc`） |
 
 ## 部署
 

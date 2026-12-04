@@ -24,7 +24,7 @@
 			</ul>
 		{/if}
 	</header>
-	<div class="prose prose-lg max-w-none prose-code:before:content-none prose-code:after:content-none">
+	<div data-annotation-root class="prose prose-lg max-w-none prose-code:before:content-none prose-code:after:content-none">
 		{@render children()}
 	</div>
 </article>
