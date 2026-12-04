@@ -16,6 +16,8 @@ interface TextSegment {
 const CONTEXT_LENGTH = 16;
 const MIN_SELECTION_LENGTH = 1;
 const MAX_SELECTION_LENGTH = 500;
+const BLOCK_SELECTOR = 'p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th, dt, dd, figcaption, pre';
+const WORD_CHAR = /[A-Za-z0-9_]/;
 
 function collectTextIndex(root: HTMLElement): { text: string; segments: TextSegment[] } {
 	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -45,6 +47,13 @@ function collectTextIndex(root: HTMLElement): { text: string; segments: TextSegm
 	return { text, segments };
 }
 
+function closestBlock(node: Node, root: HTMLElement): HTMLElement {
+	const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
+	if (!el) return root;
+	const block = el.closest<HTMLElement>(BLOCK_SELECTOR);
+	return block && root.contains(block) ? block : root;
+}
+
 function getOffsetInRoot(
 	segments: TextSegment[],
 	container: Node,
@@ -54,7 +63,6 @@ function getOffsetInRoot(
 		const seg = segments.find((s) => s.node === container);
 		return seg ? seg.start + offset : null;
 	}
-	// Element node: find the first text node at or after childNodes[offset]
 	const children = container.childNodes;
 	const targetNode = children[offset] ?? children[children.length - 1];
 	if (!targetNode) return null;
@@ -71,10 +79,27 @@ function getOffsetInRoot(
 	return segments.length ? segments[segments.length - 1].end : null;
 }
 
-function cleanContext(raw: string, fromEnd: boolean): string {
+/**
+ * Trim prefix/suffix to <= CONTEXT_LENGTH without slicing an ASCII/alphanumeric word in half,
+ * because Chromium's Scroll-to-Text-Fragment requires word boundaries on prefix/suffix.
+ */
+function trimContext(raw: string, fromEnd: boolean): string {
 	const collapsed = raw.replace(/\s+/g, ' ').trim();
 	if (collapsed.length <= CONTEXT_LENGTH) return collapsed;
-	return fromEnd ? collapsed.slice(-CONTEXT_LENGTH).trim() : collapsed.slice(0, CONTEXT_LENGTH).trim();
+
+	if (fromEnd) {
+		let cut = collapsed.length - CONTEXT_LENGTH;
+		if (cut > 0 && WORD_CHAR.test(collapsed[cut - 1]) && WORD_CHAR.test(collapsed[cut])) {
+			while (cut < collapsed.length && WORD_CHAR.test(collapsed[cut])) cut++;
+		}
+		return collapsed.slice(cut).trim();
+	}
+
+	let cut = CONTEXT_LENGTH;
+	if (cut < collapsed.length && WORD_CHAR.test(collapsed[cut - 1]) && WORD_CHAR.test(collapsed[cut])) {
+		while (cut > 0 && WORD_CHAR.test(collapsed[cut - 1])) cut--;
+	}
+	return collapsed.slice(0, cut).trim();
 }
 
 export function captureSelection(root: HTMLElement): CapturedSelection | null {
@@ -85,22 +110,34 @@ export function captureSelection(root: HTMLElement): CapturedSelection | null {
 	if (!root.contains(range.commonAncestorContainer)) return null;
 
 	const rawText = selection.toString();
-	const exact = rawText.replace(/\s+/g, ' ').trim();
+	const exact = rawText
+		.split(/\r?\n/)
+		.map((line) => line.replace(/\s+/g, ' ').trim())
+		.filter(Boolean)
+		.join('\n');
 	if (exact.length < MIN_SELECTION_LENGTH || exact.length > MAX_SELECTION_LENGTH) return null;
 
 	const rect = range.getBoundingClientRect();
 	if (rect.width === 0 && rect.height === 0) return null;
 
-	const { text, segments } = collectTextIndex(root);
-	const startOffset = getOffsetInRoot(segments, range.startContainer, range.startOffset);
-	const endOffset = getOffsetInRoot(segments, range.endContainer, range.endOffset);
+	// Scope prefix strictly to the start block and suffix strictly to the end block
+	// so Chromium Scroll-to-Text-Fragment never crosses a block boundary.
+	const startBlock = closestBlock(range.startContainer, root);
+	const endBlock = closestBlock(range.endContainer, root);
 
-	let prefix = '';
-	let suffix = '';
-	if (startOffset !== null && endOffset !== null && endOffset >= startOffset) {
-		prefix = cleanContext(text.slice(Math.max(0, startOffset - 48), startOffset), true);
-		suffix = cleanContext(text.slice(endOffset, Math.min(text.length, endOffset + 48)), false);
-	}
+	const startIndex = collectTextIndex(startBlock);
+	const startOffset = getOffsetInRoot(startIndex.segments, range.startContainer, range.startOffset);
+	const prefix =
+		startOffset !== null
+			? trimContext(startIndex.text.slice(Math.max(0, startOffset - 48), startOffset), true)
+			: '';
+
+	const endIndex = startBlock === endBlock ? startIndex : collectTextIndex(endBlock);
+	const endOffset = getOffsetInRoot(endIndex.segments, range.endContainer, range.endOffset);
+	const suffix =
+		endOffset !== null
+			? trimContext(endIndex.text.slice(endOffset, Math.min(endIndex.text.length, endOffset + 48)), false)
+			: '';
 
 	return {
 		exact,
@@ -115,10 +152,6 @@ export function captureSelection(root: HTMLElement): CapturedSelection | null {
 	};
 }
 
-/**
- * Normalize whitespace while tracking a mapping from each normalized index
- * back to its original character offset in `text`.
- */
 function buildNormalizedMap(text: string): { norm: string; map: number[] } {
 	let norm = '';
 	const map: number[] = [];
@@ -204,10 +237,6 @@ export function clearAnnotationHighlights(root: HTMLElement): void {
 	}
 }
 
-/**
- * Highlight all matched annotations inside `root` without breaking inline DOM structure.
- * Handles overlapping annotations by splitting intervals and storing comma-separated IDs.
- */
 export function applyAnnotationHighlights(
 	root: HTMLElement,
 	annotations: Annotation[]
@@ -230,7 +259,6 @@ export function applyAnnotationHighlights(
 
 	if (!matches.length) return firstMarkById;
 
-	// Collect all boundary points to split overlapping ranges into atomic slices
 	const points = new Set<number>();
 	for (const m of matches) {
 		points.add(m.start);
@@ -248,7 +276,6 @@ export function applyAnnotationHighlights(
 		}
 	}
 
-	// Process text nodes in reverse order so splitting doesn't invalidate earlier offsets
 	for (let sIdx = segments.length - 1; sIdx >= 0; sIdx--) {
 		const seg = segments[sIdx];
 		const overlapping = slices

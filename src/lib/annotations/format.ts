@@ -27,7 +27,16 @@ export function buildTextFragmentUrl(postUrl: string, anchor: TextFragmentAnchor
 	if (prefix) {
 		parts.push(`${encodeTextFragmentComponent(prefix)}-`);
 	}
-	parts.push(encodeTextFragmentComponent(exact));
+	const lines = exact
+		.split(/\r?\n/)
+		.map((l) => l.trim())
+		.filter(Boolean);
+	if (lines.length > 1) {
+		parts.push(encodeTextFragmentComponent(lines[0]));
+		parts.push(encodeTextFragmentComponent(lines[lines.length - 1]));
+	} else {
+		parts.push(encodeTextFragmentComponent(exact));
+	}
 	if (suffix) {
 		parts.push(`-${encodeTextFragmentComponent(suffix)}`);
 	}
