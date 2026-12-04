@@ -6,7 +6,9 @@
 	color-scheme: light dark;
 	--bg: #faf7f2;
 	--panel: #fffdf9;
+	--subtle: #f2ede5;
 	--line: #e6ddcf;
+	--accent-subtle: #c2410c14;
 	--fg: #1f1b16;
 	--muted: #6f6558;
 	--accent: #c2410c;
@@ -18,7 +20,9 @@
 	:root {
 		--bg: #15110d;
 		--panel: #1d1812;
+		--subtle: #241e17;
 		--line: #342c22;
+		--accent-subtle: #fb923c1a;
 		--fg: #f1eadf;
 		--muted: #a29788;
 		--accent: #fb923c;
@@ -33,7 +37,9 @@
 	--font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
 	--color-bg: var(--bg);
 	--color-panel: var(--panel);
+	--color-subtle: var(--subtle);
 	--color-line: var(--line);
+	--color-accent-subtle: var(--accent-subtle);
 	--color-fg: var(--fg);
 	--color-muted: var(--muted);
 	--color-accent: var(--accent);
@@ -153,3 +159,35 @@ mark.annotation-mark[data-active='true'] {
 	background: color-mix(in oklab, var(--color-accent) 32%, transparent);
 	border-bottom-color: var(--color-accent);
 }
+
+/* GitHub-rendered Markdown inside native Comments */
+.gsc-markdown > :first-child { margin-top: 0; }
+.gsc-markdown > :last-child { margin-bottom: 0; }
+.gsc-markdown p { margin: 0.5rem 0; }
+.gsc-markdown a { color: var(--color-accent); text-decoration: underline; text-underline-offset: 3px; }
+.gsc-markdown blockquote {
+	border-left: 2px solid var(--color-line);
+	padding-left: 0.75rem;
+	color: var(--color-muted);
+	margin: 0.5rem 0;
+}
+.gsc-markdown code {
+	font-family: var(--font-mono);
+	font-size: 0.85em;
+	background: var(--color-subtle);
+	padding: 0.12em 0.35em;
+	border-radius: 0.35em;
+}
+.gsc-markdown pre {
+	overflow-x: auto;
+	background: #1b1712;
+	color: #e6edf3;
+	border: 1px solid #342c22;
+	border-radius: 0.5rem;
+	padding: 0.75rem 1rem;
+	margin: 0.5rem 0;
+}
+.gsc-markdown pre code { background: transparent; padding: 0; }
+.gsc-markdown ul, .gsc-markdown ol { padding-left: 1.25rem; margin: 0.5rem 0; }
+.gsc-markdown ul { list-style: disc; }
+.gsc-markdown ol { list-style: decimal; }

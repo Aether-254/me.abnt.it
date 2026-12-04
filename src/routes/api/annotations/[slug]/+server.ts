@@ -11,7 +11,8 @@ import {
 import type { AnnotationsResponse } from '$lib/annotations/types';
 import { readSession } from '$lib/server/auth';
 import {
-	addAnnotationComment,
+	addDiscussionComment,
+	ALLOWED_REACTIONS,
 	ensureAnnotationDiscussion,
 	findAnnotationDiscussion
 } from '$lib/server/discussions';
@@ -27,6 +28,7 @@ export const GET: RequestHandler = async ({ params, cookies }) => {
 		const { configured, discussion } = await findAnnotationDiscussion(params.slug, session?.token);
 		const payload: AnnotationsResponse = {
 			slug: params.slug,
+			discussionId: discussion?.id ?? null,
 			discussionTitle: formatDiscussionTitle(params.slug),
 			discussionUrl: discussion?.url ?? null,
 			annotations: discussion?.annotations ?? [],
@@ -80,7 +82,7 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 		});
 
 		if (payload.replyToId) {
-			const createdReply = await addAnnotationComment({
+			const createdReply = await addDiscussionComment({
 				discussionId: discussion.id,
 				body: comment,
 				replyToId: payload.replyToId,
@@ -88,26 +90,17 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 			});
 			return json(
 				{
+					discussionId: discussion.id,
 					discussionUrl: discussion.url,
-					reply: {
-						id: createdReply.id,
-						body: createdReply.body,
-						createdAt: createdReply.createdAt,
-						url: createdReply.url,
-						author: {
-							login: createdReply.author?.login ?? session.user.login,
-							avatarUrl: createdReply.author?.avatarUrl ?? session.user.avatarUrl,
-							url: createdReply.author?.url ?? session.user.url
-						}
-					}
+					reply: createdReply
 				},
 				{ status: 201 }
 			);
 		}
 
 		const selectedText = (payload.selectedText ?? '').trim();
-		if (selectedText.length < 2 || selectedText.length > 500) {
-			error(400, '选中的文字长度需在 2 到 500 字之间');
+		if (selectedText.length < 1 || selectedText.length > 500) {
+			error(400, '选中的文字长度需在 1 到 500 字之间');
 		}
 
 		const postUrl = `${site.url}/blog/${params.slug}`;
@@ -123,7 +116,7 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 			fragmentUrl
 		});
 
-		const created = await addAnnotationComment({
+		const created = await addDiscussionComment({
 			discussionId: discussion.id,
 			body: markdownBody,
 			userToken: session.token
@@ -132,6 +125,7 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 		const parsed = parseAnnotationComment(created.body);
 		return json(
 			{
+				discussionId: discussion.id,
 				discussionUrl: discussion.url,
 				annotation: {
 					id: created.id,
@@ -141,11 +135,10 @@ export const POST: RequestHandler = async ({ params, request, cookies }) => {
 					anchor: parsed.anchor,
 					createdAt: created.createdAt,
 					url: created.url,
-					author: {
-						login: created.author?.login ?? session.user.login,
-						avatarUrl: created.author?.avatarUrl ?? session.user.avatarUrl,
-						url: created.author?.url ?? session.user.url
-					},
+					author: created.author,
+					reactions:
+						created.reactions ??
+						ALLOWED_REACTIONS.map((content) => ({ content, count: 0, viewerHasReacted: false })),
 					replies: []
 				}
 			},

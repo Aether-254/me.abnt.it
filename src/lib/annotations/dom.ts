@@ -14,7 +14,7 @@ interface TextSegment {
 }
 
 const CONTEXT_LENGTH = 16;
-const MIN_SELECTION_LENGTH = 2;
+const MIN_SELECTION_LENGTH = 1;
 const MAX_SELECTION_LENGTH = 500;
 
 function collectTextIndex(root: HTMLElement): { text: string; segments: TextSegment[] } {

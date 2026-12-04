@@ -30,7 +30,7 @@ Pages CMS 的配置在 `.pages.yml`，直接读取和提交此仓库 `main` 分�
 
 ### 文章评论
 
-每篇文章底部使用 Giscus，对应 `Aether-254/me.abnt.it` 仓库的 `Announcements` Discussions 分类。首次评论或回应时由 Giscus 创建讨论。
+每篇文章底部使用自建的原生评论组件（已替换 Giscus iframe，沿用原有 `/blog/<slug>` Discussions 与 `<!-- sha1: ... -->` 严格匹配格式），与划词批注共用同一套 GitHub OAuth 登录态与 Giscus 视觉风格。
 
 - 通过 `/blog/<slug>` 严格匹配，每篇文章独立；SvelteKit 站内跳转会重建评论组件。
 - 滚动到评论区附近才加载第三方脚本，首页和列表页不加载。

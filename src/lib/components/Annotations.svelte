@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { auth } from '$lib/auth.svelte';
 	import { site } from '$lib/site';
 	import {
 		applyAnnotationHighlights,
@@ -12,7 +13,7 @@
 		formatAnnotationComment,
 		formatDiscussionTitle
 	} from '$lib/annotations/format';
-	import type { Annotation, AnnotationsResponse, AnnotationUser } from '$lib/annotations/types';
+	import type { Annotation, AnnotationsResponse, ReactionContent } from '$lib/annotations/types';
 
 	let { slug, title }: { slug: string; title: string } = $props();
 
@@ -20,11 +21,21 @@
 	const FALLBACK_DISCUSSIONS_URL =
 		'https://github.com/Aether-254/me.abnt.it/discussions/categories/announcements';
 
+	const REACTION_EMOJI: Record<ReactionContent, string> = {
+		THUMBS_UP: '👍',
+		HEART: '❤️',
+		HOORAY: '🎉',
+		LAUGH: '😄',
+		ROCKET: '🚀',
+		EYES: '👀'
+	};
+
 	let annotations = $state<Annotation[]>([]);
 	let discussionUrl = $state<string | null>(null);
 	let loading = $state(true);
-	let oauthEnabled = $state(false);
-	let currentUser = $state<AnnotationUser | null>(null);
+
+	// Bottom all-annotations section expand state
+	let allExpanded = $state(true);
 
 	// Floating "批注" pill state
 	let floatingSelection = $state<CapturedSelection | null>(null);
@@ -46,6 +57,10 @@
 	let replyDraft = $state('');
 	let replySubmitting = $state(false);
 
+	// Inline "add another annotation on the same passage" composer inside reader drawer
+	let inlineFollowupDraft = $state('');
+	let inlineFollowupSubmitting = $state(false);
+
 	// Non-blocking toast
 	let toast = $state<{ message: string; kind: 'info' | 'error' } | null>(null);
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -57,6 +72,19 @@
 			? annotations.filter((a) => selectedIds?.includes(a.id))
 			: annotations
 	);
+
+	// Primary anchor of the currently viewed passage so users can add a 2nd/Nth annotation directly
+	const activePassageAnchor = $derived.by(() => {
+		if (!selectedIds || visibleAnnotations.length === 0) return null;
+		const first = visibleAnnotations[0];
+		const exact = first.anchor?.exact || first.quote;
+		if (!exact) return null;
+		return {
+			exact,
+			prefix: first.anchor?.prefix ?? '',
+			suffix: first.anchor?.suffix ?? ''
+		};
+	});
 
 	const postUrl = $derived(`${site.url}/blog/${slug}`);
 
@@ -115,6 +143,7 @@
 		selectedIds = ids;
 		replyTargetId = null;
 		replyDraft = '';
+		inlineFollowupDraft = '';
 		drawerMode = 'read';
 		updateActiveMarkHighlight();
 	}
@@ -124,6 +153,7 @@
 		selectedIds = null;
 		replyTargetId = null;
 		replyDraft = '';
+		inlineFollowupDraft = '';
 		updateActiveMarkHighlight();
 	}
 
@@ -139,41 +169,38 @@
 		}
 	}
 
-	function startGitHubLogin() {
-		if (draftSelection) {
+	function startGitHubLogin(pendingAnchor?: { exact: string; prefix: string; suffix: string }, pendingComment?: string) {
+		const anchorToSave = pendingAnchor ?? draftSelection;
+		const commentToSave = pendingComment ?? draftComment;
+		if (anchorToSave) {
 			try {
 				sessionStorage.setItem(
 					DRAFT_STORAGE_KEY,
 					JSON.stringify({
 						slug,
-						...draftSelection,
-						comment: draftComment
+						...anchorToSave,
+						comment: commentToSave
 					})
 				);
 			} catch {
 				// ignore storage errors
 			}
 		}
-		const returnTo = encodeURIComponent(window.location.pathname + window.location.search);
-		window.location.href = `/api/auth/github?returnTo=${returnTo}`;
+		auth.login();
 	}
 
-	async function logout() {
-		await fetch('/api/auth/logout', { method: 'POST' });
-		currentUser = null;
-		showToast('已退出 GitHub 登录');
-	}
-
-	async function copyManualMarkdown() {
-		if (!draftSelection) return;
+	async function copyManualMarkdown(
+		anchor: { exact: string; prefix: string; suffix: string },
+		commentText: string
+	) {
 		const fragmentUrl = buildTextFragmentUrl(postUrl, {
-			exact: draftSelection.exact,
-			prefix: draftSelection.prefix || undefined,
-			suffix: draftSelection.suffix || undefined
+			exact: anchor.exact,
+			prefix: anchor.prefix || undefined,
+			suffix: anchor.suffix || undefined
 		});
 		const md = formatAnnotationComment({
-			selectedText: draftSelection.exact,
-			comment: draftComment.trim() || '我的批注内容',
+			selectedText: anchor.exact,
+			comment: commentText.trim() || '我的批注内容',
 			fragmentUrl
 		});
 		try {
@@ -182,6 +209,35 @@
 		} catch {
 			showToast('复制失败，请手动选中复制', 'error');
 		}
+	}
+
+	async function postNewAnnotation(
+		anchor: { exact: string; prefix: string; suffix: string },
+		commentText: string
+	): Promise<Annotation | null> {
+		const res = await fetch(`/api/annotations/${encodeURIComponent(slug)}`, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				selectedText: anchor.exact,
+				prefix: anchor.prefix,
+				suffix: anchor.suffix,
+				comment: commentText
+			})
+		});
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok) {
+			showToast(data.message ?? '发布批注失败，请稍后重试', 'error');
+			return null;
+		}
+		if (data.discussionUrl) discussionUrl = data.discussionUrl;
+		if (data.annotation) {
+			const created = data.annotation as Annotation;
+			annotations = [...annotations, created];
+			syncHighlights();
+			return created;
+		}
+		return null;
 	}
 
 	async function submitAnnotation(event: SubmitEvent) {
@@ -195,34 +251,42 @@
 
 		submitting = true;
 		try {
-			const res = await fetch(`/api/annotations/${encodeURIComponent(slug)}`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					selectedText: draftSelection.exact,
-					prefix: draftSelection.prefix,
-					suffix: draftSelection.suffix,
-					comment
-				})
-			});
-			const data = await res.json().catch(() => ({}));
-			if (!res.ok) {
-				showToast(data.message ?? '发布批注失败，请稍后重试', 'error');
-				return;
-			}
-			if (data.discussionUrl) discussionUrl = data.discussionUrl;
-			if (data.annotation) {
-				annotations = [...annotations, data.annotation as Annotation];
-				syncHighlights();
+			const created = await postNewAnnotation(draftSelection, comment);
+			if (created) {
 				draftComment = '';
 				draftSelection = null;
-				openReader([data.annotation.id]);
+				openReader([created.id]);
 				showToast('批注已发布到 GitHub Discussions');
 			}
 		} catch {
 			showToast('网络异常，发布批注失败', 'error');
 		} finally {
 			submitting = false;
+		}
+	}
+
+	async function submitFollowupAnnotation(event: SubmitEvent) {
+		event.preventDefault();
+		if (!activePassageAnchor || inlineFollowupSubmitting) return;
+		const comment = inlineFollowupDraft.trim();
+		if (!comment) {
+			showToast('请先输入批注内容', 'error');
+			return;
+		}
+
+		inlineFollowupSubmitting = true;
+		try {
+			const created = await postNewAnnotation(activePassageAnchor, comment);
+			if (created) {
+				inlineFollowupDraft = '';
+				selectedIds = selectedIds ? [...selectedIds, created.id] : [created.id];
+				updateActiveMarkHighlight();
+				showToast('新批注已发布');
+			}
+		} catch {
+			showToast('网络异常，发布批注失败', 'error');
+		} finally {
+			inlineFollowupSubmitting = false;
 		}
 	}
 
@@ -265,6 +329,49 @@
 		}
 	}
 
+	async function toggleReaction(ann: Annotation, content: ReactionContent, currentlyActive: boolean) {
+		if (!auth.user) {
+			if (auth.oauthEnabled) auth.login();
+			else showToast('请先登录 GitHub 后再回应', 'error');
+			return;
+		}
+		const nextActive = !currentlyActive;
+		annotations = annotations.map((a) =>
+			a.id === ann.id
+				? {
+						...a,
+						reactions: a.reactions.map((g) =>
+							g.content === content
+								? { ...g, viewerHasReacted: nextActive, count: Math.max(0, g.count + (nextActive ? 1 : -1)) }
+								: g
+						)
+					}
+				: a
+		);
+		try {
+			const res = await fetch('/api/reactions', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ subjectId: ann.id, content, active: nextActive })
+			});
+			if (!res.ok) throw new Error('failed');
+		} catch {
+			annotations = annotations.map((a) =>
+				a.id === ann.id
+					? {
+							...a,
+							reactions: a.reactions.map((g) =>
+								g.content === content
+									? { ...g, viewerHasReacted: currentlyActive, count: Math.max(0, g.count + (currentlyActive ? 1 : -1)) }
+									: g
+							)
+						}
+					: a
+			);
+			showToast('更新回应失败', 'error');
+		}
+	}
+
 	function scrollToAnnotation(id: string) {
 		const mark = firstMarkById.get(id);
 		if (!mark) return;
@@ -302,20 +409,13 @@
 			// ignore
 		}
 
-		// Load auth state and existing annotations in parallel
 		Promise.all([
-			fetch('/api/auth/me')
-				.then((r) => (r.ok ? r.json() : null))
-				.catch(() => null),
+			auth.load(),
 			fetch(`/api/annotations/${encodeURIComponent(slug)}`)
 				.then((r) => (r.ok ? (r.json() as Promise<AnnotationsResponse>) : null))
 				.catch(() => null)
-		]).then(([authData, annData]) => {
+		]).then(([, annData]) => {
 			if (cancelled) return;
-			if (authData) {
-				oauthEnabled = Boolean(authData.oauthEnabled);
-				currentUser = authData.user ?? null;
-			}
 			if (annData) {
 				annotations = annData.annotations ?? [];
 				discussionUrl = annData.discussionUrl ?? null;
@@ -366,7 +466,6 @@
 			const target = event.target as HTMLElement | null;
 			const mark = target?.closest<HTMLElement>('mark.annotation-mark');
 			if (!mark) return;
-			// Do not hijack when the user is dragging a new text selection
 			const sel = window.getSelection();
 			if (sel && !sel.isCollapsed && sel.toString().trim().length > 0) return;
 			const ids = (mark.dataset.annotationIds ?? '').split(',').filter(Boolean);
@@ -424,6 +523,117 @@
 	});
 </script>
 
+<!-- Bottom "查看所有批注" Section (Giscus style, integrated right above Comments) -->
+<section aria-labelledby="annotations-section-title" class="mx-auto max-w-3xl px-6 pb-8">
+	<div class="border-t border-line pt-10">
+		<div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+			<div>
+				<p class="eyebrow mb-1.5">划词即可批注</p>
+				<h2 id="annotations-section-title" class="text-2xl font-semibold">
+					批注{#if !loading}<span class="ml-2 font-sans text-sm font-normal text-muted">({annotations.length})</span>{/if}
+				</h2>
+			</div>
+			<div class="flex items-center gap-3 text-sm">
+				{#if !loading && annotations.length > 0}
+					<button
+						type="button"
+						onclick={() => (allExpanded = !allExpanded)}
+						class="cursor-pointer rounded-md border border-line bg-panel px-3 py-1 text-xs text-muted transition hover:border-accent hover:text-accent"
+					>
+						{allExpanded ? '收起全部批注' : `查看所有批注 (${annotations.length})`}
+					</button>
+				{/if}
+				<a
+					href={discussionUrl ?? FALLBACK_DISCUSSIONS_URL}
+					target="_blank"
+					rel="noreferrer"
+					class="text-xs text-muted hover:text-accent"
+				>
+					在 GitHub 查看 &nearr;
+				</a>
+			</div>
+		</div>
+
+		{#if loading}
+			<p role="status" class="text-sm text-muted">正在加载批注…</p>
+		{:else if annotations.length === 0}
+			<p class="rounded-xl border border-line bg-panel px-4 py-3.5 text-sm text-muted">
+				暂无批注。在上方文章中选中任意文字，点击弹出的「批注」按钮即可添加第一条批注。
+			</p>
+		{:else if allExpanded}
+			<ol class="flex flex-col gap-3.5">
+				{#each annotations as ann (ann.id)}
+					<li class="overflow-hidden rounded-xl border border-line bg-panel">
+						<div class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2 text-xs">
+							<div class="flex items-center gap-2">
+								<a
+									href={ann.author.url}
+									target="_blank"
+									rel="noreferrer"
+									class="inline-flex items-center gap-2 font-medium text-fg hover:text-accent"
+								>
+									<img src={ann.author.avatarUrl} alt={ann.author.login} class="h-5 w-5 rounded-full" />
+									<span>{ann.author.login}</span>
+								</a>
+								{#if ann.author.login === site.handle}
+									<span class="rounded-full border border-accent/40 bg-accent-subtle px-2 py-0.5 text-[11px] font-medium text-accent">
+										作者
+									</span>
+								{/if}
+								<a href={ann.url} target="_blank" rel="noreferrer" class="text-muted hover:text-accent">
+									{formatTime(ann.createdAt)}
+								</a>
+							</div>
+							<div class="flex items-center gap-3">
+								<button
+									type="button"
+									onclick={() => scrollToAnnotation(ann.id)}
+									class="cursor-pointer text-muted hover:text-accent"
+								>
+									定位原文 ↑
+								</button>
+								<button
+									type="button"
+									onclick={() => openReader([ann.id])}
+									class="cursor-pointer text-muted hover:text-accent"
+								>
+									展开 / 追加
+								</button>
+							</div>
+						</div>
+
+						<div class="px-4 py-3">
+							{#if ann.quote}
+								<button
+									type="button"
+									onclick={() => scrollToAnnotation(ann.id)}
+									class="mb-2.5 block w-full cursor-pointer border-l-2 border-accent/70 pl-3 text-left text-xs leading-relaxed text-muted hover:text-fg"
+								>
+									{ann.quote}
+								</button>
+							{/if}
+							<p class="whitespace-pre-wrap text-sm leading-relaxed text-fg">{ann.comment}</p>
+
+							{#if ann.replies.length > 0}
+								<div class="mt-2.5 flex items-center gap-2 text-xs text-muted">
+									<span>{ann.replies.length} 条回复</span>
+									<button
+										type="button"
+										onclick={() => openReader([ann.id])}
+										class="cursor-pointer text-accent hover:underline"
+									>
+										查看回复
+									</button>
+								</div>
+							{/if}
+						</div>
+					</li>
+				{/each}
+			</ol>
+		{/if}
+	</div>
+</section>
+
 <!-- Floating "批注" pill button when text is selected (Figure 1) -->
 {#if floatingSelection}
 	<div
@@ -471,7 +681,7 @@
 	</button>
 {/if}
 
-<!-- Slide-over drawer for composing or reading annotations -->
+<!-- Giscus-styled slide-over drawer for composing or reading annotations -->
 {#if drawerMode !== 'closed'}
 	<div
 		data-annotation-ui
@@ -487,12 +697,10 @@
 			onclick={closeDrawer}
 		></button>
 
-		<aside
-			class="flex h-full w-full max-w-md flex-col border-l border-line bg-panel text-fg shadow-2xl"
-		>
-			<header class="flex items-center justify-between border-b border-line px-5 py-4">
+		<aside class="flex h-full w-full max-w-md flex-col border-l border-line bg-bg text-fg shadow-2xl">
+			<header class="flex items-center justify-between border-b border-line bg-subtle px-5 py-3.5">
 				<div>
-					<h2 class="font-sans text-base font-semibold">
+					<h2 class="font-sans text-sm font-semibold">
 						{#if drawerMode === 'compose'}
 							添加批注
 						{:else if selectedIds}
@@ -501,23 +709,23 @@
 							全部批注 ({annotations.length})
 						{/if}
 					</h2>
-					<p class="mt-0.5 font-mono text-xs text-muted">{formatDiscussionTitle(slug)}</p>
+					<p class="mt-0.5 font-mono text-[11px] text-muted">{formatDiscussionTitle(slug)}</p>
 				</div>
 				<div class="flex items-center gap-2">
 					{#if drawerMode === 'read' && selectedIds && annotations.length > visibleAnnotations.length}
 						<button
 							type="button"
 							onclick={() => openReader(null)}
-							class="cursor-pointer rounded-md border border-line px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
+							class="cursor-pointer rounded-md border border-line bg-panel px-2.5 py-1 text-xs text-muted hover:border-accent hover:text-accent"
 						>
-							查看全部 ({annotations.length})
+							全部 ({annotations.length})
 						</button>
 					{/if}
 					<button
 						type="button"
 						onclick={closeDrawer}
 						aria-label="关闭"
-						class="cursor-pointer rounded-md p-1.5 text-muted hover:bg-bg hover:text-fg"
+						class="cursor-pointer rounded-md p-1.5 text-muted hover:bg-panel hover:text-fg"
 					>
 						<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" class="h-4 w-4">
 							<path stroke-linecap="round" d="M5 5l10 10M15 5L5 15" />
@@ -526,210 +734,274 @@
 				</div>
 			</header>
 
-			<div class="flex-1 overflow-y-auto px-5 py-4">
+			<div class="flex-1 overflow-y-auto px-4 py-4">
 				{#if drawerMode === 'compose' && draftSelection}
-					<form onsubmit={submitAnnotation} class="flex flex-col gap-4">
-						<div>
-							<p class="mb-1.5 text-xs font-medium text-muted">选中原文</p>
-							<blockquote
-								class="rounded-lg border-l-2 border-accent bg-bg px-3.5 py-2.5 text-sm leading-relaxed text-fg"
-							>
-								{draftSelection.exact}
-							</blockquote>
+					<div class="overflow-hidden rounded-xl border border-line bg-panel">
+						<div class="flex items-center justify-between border-b border-line bg-subtle px-4 py-2.5 text-xs text-muted">
+							<span class="font-medium text-fg">新建批注</span>
+							{#if auth.user}
+								<div class="flex items-center gap-2">
+									<img src={auth.user.avatarUrl} alt={auth.user.login} class="h-4 w-4 rounded-full" />
+									<span class="text-fg">@{auth.user.login}</span>
+									<button
+										type="button"
+										onclick={() => auth.logout().then(() => showToast('已退出登录'))}
+										class="cursor-pointer underline underline-offset-2 hover:text-fg"
+									>
+										退出
+									</button>
+								</div>
+							{/if}
 						</div>
 
-						<div>
-							<label for="annotation-input" class="mb-1.5 block text-xs font-medium text-muted">
-								批注内容（支持 Markdown）
-							</label>
+						<form onsubmit={submitAnnotation} class="flex flex-col gap-3.5 p-4">
+							<blockquote class="border-l-2 border-accent bg-bg px-3 py-2 text-xs leading-relaxed text-fg">
+								{draftSelection.exact}
+							</blockquote>
+
 							<textarea
 								id="annotation-input"
 								bind:value={draftComment}
 								rows={5}
 								maxlength={4000}
-								placeholder="写下你的想法、补充或勘误…"
-								class="w-full resize-y rounded-lg border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed text-fg placeholder:text-muted/70 focus:border-accent focus:outline-none"
+								placeholder="写下你的批注（支持 Markdown）…"
+								class="w-full resize-y rounded-lg border border-line bg-bg px-3 py-2.5 text-sm leading-relaxed text-fg placeholder:text-muted/75 focus:border-accent focus:outline-none"
 							></textarea>
-						</div>
 
-						<div class="rounded-lg border border-line bg-bg/70 px-3.5 py-2.5 text-xs text-muted">
-							批注将公开保存在 GitHub Discussions 的
-							<span class="font-mono text-fg">{formatDiscussionTitle(slug)}</span>
-							中，并自动附带原文高亮定位链接。
-						</div>
-
-						{#if currentUser}
-							<div class="flex items-center justify-between text-xs text-muted">
-								<span class="inline-flex items-center gap-2">
-									<img
-										src={currentUser.avatarUrl}
-										alt={currentUser.login}
-										class="h-5 w-5 rounded-full"
-									/>
-									<span>以 <strong class="text-fg">@{currentUser.login}</strong> 身份发布</span>
-								</span>
-								<button
-									type="button"
-									onclick={logout}
-									class="cursor-pointer text-muted underline underline-offset-2 hover:text-fg"
-								>
-									退出
-								</button>
+							<div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+								<span class="text-[11px] text-muted">将附带原文高亮定位链接</span>
+								{#if auth.user}
+									<button
+										type="submit"
+										disabled={submitting || !draftComment.trim()}
+										class="cursor-pointer rounded-md bg-accent px-4 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+									>
+										{submitting ? '正在发布…' : '发布批注'}
+									</button>
+								{:else if auth.oauthEnabled}
+									<button
+										type="button"
+										onclick={() => startGitHubLogin()}
+										class="cursor-pointer rounded-md bg-accent px-4 py-1.5 text-xs font-medium text-white transition hover:opacity-90"
+									>
+										使用 GitHub 登录
+									</button>
+								{:else}
+									<div class="flex gap-2">
+										<button
+											type="button"
+											onclick={() => draftSelection && copyManualMarkdown(draftSelection, draftComment)}
+											class="cursor-pointer rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white"
+										>
+											复制 Markdown
+										</button>
+										<a
+											href={discussionUrl ?? FALLBACK_DISCUSSIONS_URL}
+											target="_blank"
+											rel="noreferrer"
+											class="rounded-md border border-line bg-bg px-3 py-1.5 text-xs text-muted hover:text-fg"
+										>
+											去 GitHub &nearr;
+										</a>
+									</div>
+								{/if}
 							</div>
-							<button
-								type="submit"
-								disabled={submitting || !draftComment.trim()}
-								class="cursor-pointer rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-							>
-								{submitting ? '正在发布…' : '发布批注'}
-							</button>
-						{:else if oauthEnabled}
-							<button
-								type="button"
-								onclick={startGitHubLogin}
-								class="cursor-pointer rounded-lg bg-fg px-4 py-2.5 text-sm font-medium text-bg transition hover:opacity-90"
-							>
-								使用 GitHub 登录并发布批注
-							</button>
-						{:else}
-							<div class="flex flex-col gap-2">
-								<button
-									type="button"
-									onclick={copyManualMarkdown}
-									class="cursor-pointer rounded-lg bg-accent px-4 py-2.5 text-sm font-medium text-white transition hover:opacity-90"
-								>
-									复制批注 Markdown
-								</button>
-								<a
-									href={discussionUrl ?? FALLBACK_DISCUSSIONS_URL}
-									target="_blank"
-									rel="noreferrer"
-									class="rounded-lg border border-line px-4 py-2 text-center text-xs text-muted hover:border-accent hover:text-accent"
-								>
-									前往 GitHub Discussions 粘贴发布 &nearr;
-								</a>
-							</div>
-						{/if}
-					</form>
+						</form>
+					</div>
 				{:else if drawerMode === 'read'}
 					{#if visibleAnnotations.length === 0}
 						<p class="py-10 text-center text-sm text-muted">
 							暂无批注。选中文章中的任意文字即可添加第一条批注。
 						</p>
 					{:else}
-						<ul class="flex flex-col gap-4">
+						<ol class="flex flex-col gap-3.5">
 							{#each visibleAnnotations as ann (ann.id)}
-								<li class="rounded-xl border border-line bg-bg/70 p-4">
-									<div class="mb-2.5 flex items-center justify-between gap-2">
-										<a
-											href={ann.author.url}
-											target="_blank"
-											rel="noreferrer"
-											class="inline-flex items-center gap-2 text-xs font-medium text-fg hover:text-accent"
-										>
-											<img
-												src={ann.author.avatarUrl}
-												alt={ann.author.login}
-												class="h-5 w-5 rounded-full"
-											/>
-											<span>@{ann.author.login}</span>
-										</a>
-										<a
-											href={ann.url}
-											target="_blank"
-											rel="noreferrer"
-											class="font-mono text-xs text-muted hover:text-accent"
-										>
+								<li class="overflow-hidden rounded-xl border border-line bg-panel">
+									<div class="flex items-center justify-between gap-2 border-b border-line bg-subtle px-3.5 py-2 text-xs">
+										<div class="flex items-center gap-2">
+											<a
+												href={ann.author.url}
+												target="_blank"
+												rel="noreferrer"
+												class="inline-flex items-center gap-1.5 font-medium text-fg hover:text-accent"
+											>
+												<img src={ann.author.avatarUrl} alt={ann.author.login} class="h-4 w-4 rounded-full" />
+												<span>{ann.author.login}</span>
+											</a>
+											{#if ann.author.login === site.handle}
+												<span class="rounded-full border border-accent/40 bg-accent-subtle px-1.5 py-0.2 text-[10px] font-medium text-accent">
+													作者
+												</span>
+											{/if}
+										</div>
+										<a href={ann.url} target="_blank" rel="noreferrer" class="text-muted hover:text-accent">
 											{formatTime(ann.createdAt)} &nearr;
 										</a>
 									</div>
 
-									{#if ann.quote}
-										<button
-											type="button"
-											onclick={() => scrollToAnnotation(ann.id)}
-											class="mb-2.5 block w-full cursor-pointer border-l-2 border-accent/70 pl-3 text-left text-xs leading-relaxed text-muted hover:text-fg"
-										>
-											{ann.quote}
-										</button>
-									{/if}
-
-									<p class="whitespace-pre-wrap text-sm leading-relaxed text-fg">{ann.comment}</p>
-
-									{#if ann.replies.length > 0}
-										<ul class="mt-3 flex flex-col gap-2 border-t border-line/80 pt-3">
-											{#each ann.replies as rep (rep.id)}
-												<li class="rounded-lg bg-panel/80 px-3 py-2 text-xs">
-													<div class="mb-1 flex items-center justify-between text-muted">
-														<span class="font-medium text-fg">@{rep.author.login}</span>
-														<span class="font-mono">{formatTime(rep.createdAt)}</span>
-													</div>
-													<p class="whitespace-pre-wrap leading-relaxed text-fg">{rep.body}</p>
-												</li>
-											{/each}
-										</ul>
-									{/if}
-
-									<div class="mt-3 flex items-center justify-between border-t border-line/60 pt-2.5 text-xs">
-										{#if currentUser}
+									<div class="px-3.5 py-3">
+										{#if ann.quote}
 											<button
 												type="button"
-												onclick={() => {
-													replyTargetId = replyTargetId === ann.id ? null : ann.id;
-													replyDraft = '';
-												}}
-												class="cursor-pointer text-muted hover:text-accent"
+												onclick={() => scrollToAnnotation(ann.id)}
+												class="mb-2 block w-full cursor-pointer border-l-2 border-accent/70 pl-2.5 text-left text-xs leading-relaxed text-muted hover:text-fg"
 											>
-												{replyTargetId === ann.id ? '取消回复' : '回复'}
+												{ann.quote}
 											</button>
-										{:else if oauthEnabled}
-											<button
-												type="button"
-												onclick={startGitHubLogin}
-												class="cursor-pointer text-muted hover:text-accent"
-											>
-												登录后回复
-											</button>
-										{:else}
-											<span></span>
 										{/if}
-										<a
-											href={ann.url}
-											target="_blank"
-											rel="noreferrer"
-											class="text-muted hover:text-accent"
-										>
-											在 GitHub 查看 &nearr;
-										</a>
+
+										<p class="whitespace-pre-wrap text-sm leading-relaxed text-fg">{ann.comment}</p>
+
+										<div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+											<div class="flex flex-wrap items-center gap-1.5">
+												{#each ann.reactions.filter((r) => r.count > 0) as r (r.content)}
+													<button
+														type="button"
+														onclick={() => toggleReaction(ann, r.content, r.viewerHasReacted)}
+														class="inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition"
+														class:border-accent={r.viewerHasReacted}
+														class:bg-accent-subtle={r.viewerHasReacted}
+														class:text-accent={r.viewerHasReacted}
+														class:border-line={!r.viewerHasReacted}
+														class:bg-bg={!r.viewerHasReacted}
+														class:text-muted={!r.viewerHasReacted}
+													>
+														<span>{REACTION_EMOJI[r.content]}</span>
+														<span class="font-mono">{r.count}</span>
+													</button>
+												{/each}
+												{#if auth.user}
+													<button
+														type="button"
+														onclick={() => {
+															const up = ann.reactions.find((r) => r.content === 'THUMBS_UP');
+															toggleReaction(ann, 'THUMBS_UP', Boolean(up?.viewerHasReacted));
+														}}
+														title="点赞"
+														class="inline-flex cursor-pointer items-center rounded-full border border-line bg-bg px-1.5 py-0.5 text-[11px] text-muted hover:border-accent hover:text-accent"
+													>
+														👍
+													</button>
+												{/if}
+											</div>
+
+											{#if auth.user}
+												<button
+													type="button"
+													onclick={() => {
+														replyTargetId = replyTargetId === ann.id ? null : ann.id;
+														replyDraft = '';
+													}}
+													class="cursor-pointer text-muted hover:text-accent"
+												>
+													{replyTargetId === ann.id ? '取消回复' : '回复'}
+												</button>
+											{:else if auth.oauthEnabled}
+												<button
+													type="button"
+													onclick={() => auth.login()}
+													class="cursor-pointer text-muted hover:text-accent"
+												>
+													登录后回复
+												</button>
+											{/if}
+										</div>
 									</div>
 
-									{#if replyTargetId === ann.id}
-										<form onsubmit={(e) => submitReply(ann.id, e)} class="mt-3 flex flex-col gap-2">
-											<textarea
-												bind:value={replyDraft}
-												rows={2}
-												placeholder="回复这条批注…"
-												class="w-full resize-y rounded-lg border border-line bg-panel px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
-											></textarea>
-											<div class="flex justify-end">
-												<button
-													type="submit"
-													disabled={replySubmitting || !replyDraft.trim()}
-													class="cursor-pointer rounded-md bg-accent px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-												>
-													{replySubmitting ? '发送中…' : '发送回复'}
-												</button>
-											</div>
-										</form>
+									{#if ann.replies.length > 0 || replyTargetId === ann.id}
+										<div class="border-t border-line bg-subtle/60 px-3.5 py-2.5">
+											{#if ann.replies.length > 0}
+												<ol class="flex flex-col gap-2.5">
+													{#each ann.replies as rep (rep.id)}
+														<li class="border-l-2 border-line pl-2.5 text-xs">
+															<div class="mb-0.5 flex items-center justify-between text-muted">
+																<span class="font-medium text-fg">{rep.author.login}</span>
+																<span>{formatTime(rep.createdAt)}</span>
+															</div>
+															<p class="whitespace-pre-wrap leading-relaxed text-fg">{rep.body}</p>
+														</li>
+													{/each}
+												</ol>
+											{/if}
+
+											{#if replyTargetId === ann.id}
+												<form onsubmit={(e) => submitReply(ann.id, e)} class="mt-2.5 flex flex-col gap-2">
+													<textarea
+														bind:value={replyDraft}
+														rows={2}
+														placeholder="回复这条批注…"
+														class="w-full resize-y rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
+													></textarea>
+													<div class="flex justify-end">
+														<button
+															type="submit"
+															disabled={replySubmitting || !replyDraft.trim()}
+															class="cursor-pointer rounded-md bg-accent px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+														>
+															{replySubmitting ? '发送中…' : '发送回复'}
+														</button>
+													</div>
+												</form>
+											{/if}
+										</div>
 									{/if}
 								</li>
 							{/each}
-						</ul>
+						</ol>
+					{/if}
+
+					<!-- Allow posting a 2nd/Nth annotation directly on this same passage -->
+					{#if activePassageAnchor}
+						<div class="mt-4 overflow-hidden rounded-xl border border-line bg-panel">
+							<div class="flex items-center justify-between border-b border-line bg-subtle px-3.5 py-2 text-xs">
+								<span class="font-medium text-fg">对这段文字再写一条批注</span>
+								{#if auth.user}
+									<span class="text-muted">@{auth.user.login}</span>
+								{/if}
+							</div>
+							<form onsubmit={submitFollowupAnnotation} class="flex flex-col gap-2.5 p-3.5">
+								<textarea
+									bind:value={inlineFollowupDraft}
+									rows={3}
+									maxlength={4000}
+									disabled={!auth.user}
+									placeholder={auth.user ? '补充一条新的批注（支持 Markdown）…' : '使用 GitHub 登录后即可对这段文字继续添加批注…'}
+									class="w-full resize-y rounded-lg border border-line bg-bg px-3 py-2 text-xs leading-relaxed text-fg placeholder:text-muted/75 focus:border-accent focus:outline-none disabled:opacity-70"
+								></textarea>
+								<div class="flex justify-end">
+									{#if auth.user}
+										<button
+											type="submit"
+											disabled={inlineFollowupSubmitting || !inlineFollowupDraft.trim()}
+											class="cursor-pointer rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+										>
+											{inlineFollowupSubmitting ? '发布中…' : '发布新批注'}
+										</button>
+									{:else if auth.oauthEnabled}
+										<button
+											type="button"
+											onclick={() => startGitHubLogin(activePassageAnchor, inlineFollowupDraft)}
+											class="cursor-pointer rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white"
+										>
+											使用 GitHub 登录
+										</button>
+									{:else}
+										<button
+											type="button"
+											onclick={() => copyManualMarkdown(activePassageAnchor, inlineFollowupDraft)}
+											class="cursor-pointer rounded-md bg-accent px-3.5 py-1.5 text-xs font-medium text-white"
+										>
+											复制 Markdown
+										</button>
+									{/if}
+								</div>
+							</form>
+						</div>
 					{/if}
 				{/if}
 			</div>
 
-			<footer class="flex items-center justify-between border-t border-line px-5 py-3 text-xs text-muted">
+			<footer class="flex items-center justify-between border-t border-line bg-subtle px-5 py-3 text-xs text-muted">
 				<span class="truncate pr-3" title={title}>{title}</span>
 				<a
 					href={discussionUrl ?? FALLBACK_DISCUSSIONS_URL}
