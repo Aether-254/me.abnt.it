@@ -108,6 +108,24 @@ a.rounded-xl {
 	--tw-prose-td-borders: var(--line);
 }
 
+/* Long unbreakable runs (e.g. a string of full-width "！", URLs) have no break opportunity under CJK
+   line-breaking rules and would stretch the container and the whole page horizontally. Let them wrap. */
+.prose,
+article h1 {
+	overflow-wrap: anywhere;
+}
+
+.prose :where(img, video, svg) {
+	max-width: 100%;
+	height: auto;
+}
+
+.prose :where(table) {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
 /* Brand icons are inlined SVG using currentColor; size follows the wrapper's font-size. */
 .brand-icon svg {
 	display: block;
