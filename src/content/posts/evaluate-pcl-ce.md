@@ -2,6 +2,10 @@
 title: 评 PCL CE，21世纪最贴心为你准备后路的启动器
 date: 2026-11-27
 summary: 由于本文包含大量对启动器的评价，可能引起部分粉丝不适，请谨慎阅读。
+tags:
+  - evaluate
+  - pcl
+  - minecraft
 draft: false
 ---
 > 本文章已发布到 [me.abnt.it](http://me.abnt.it/blog/evaluate-pcl-ce) 并以 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.en) 授权。
