@@ -209,3 +209,19 @@ mark.annotation-mark[data-active='true'] {
 .gsc-markdown ul, .gsc-markdown ol { padding-left: 1.25rem; margin: 0.5rem 0; }
 .gsc-markdown ul { list-style: disc; }
 .gsc-markdown ol { list-style: decimal; }
+
+/* Comment composer: drop target feedback + attachments inside rendered comments */
+textarea[data-dragging='true'] {
+	border-color: var(--color-accent);
+	background: var(--color-accent-subtle);
+	outline: 2px dashed var(--color-accent);
+	outline-offset: -4px;
+}
+.gsc-markdown img {
+	max-width: 100%;
+	height: auto;
+	border-radius: 0.5rem;
+}
+.gsc-markdown {
+	overflow-wrap: anywhere;
+}

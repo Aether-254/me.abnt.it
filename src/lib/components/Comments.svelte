@@ -3,6 +3,7 @@
 	import { auth } from '$lib/auth.svelte';
 	import { site } from '$lib/site';
 	import ReactionBar from '$lib/components/ReactionBar.svelte';
+	import { attach, MAX_UPLOAD_BYTES } from '$lib/comments/attach';
 	import type {
 		CommentsResponse,
 		DiscussionComment,
@@ -27,6 +28,31 @@
 	let replyTargetId = $state<string | null>(null);
 	let replyDraft = $state('');
 	let replySubmitting = $state(false);
+
+	let uploading = $state(0);
+	let draftEl = $state<HTMLTextAreaElement>();
+	let replyEl = $state<HTMLTextAreaElement>();
+	const attachOpts = $derived({
+		enabled: Boolean(auth.user),
+		onBusy: (d: 1 | -1) => (uploading += d),
+		onError: (m: string) => showToast(m, 'error')
+	});
+
+	function pickFiles(target: HTMLTextAreaElement | undefined) {
+		if (!target) return;
+		if (!auth.user) {
+			showToast('请先使用 GitHub 登录后再上传', 'error');
+			return;
+		}
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.multiple = true;
+		input.onchange = () => {
+			const files = Array.from(input.files ?? []);
+			if (files.length) target.dispatchEvent(new CustomEvent('attach-files', { detail: files }));
+		};
+		input.click();
+	}
 
 	let toast = $state<{ message: string; kind: 'info' | 'error' } | null>(null);
 	let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -76,7 +102,7 @@
 
 	async function submitComment(event: SubmitEvent) {
 		event.preventDefault();
-		if (submitting) return;
+		if (submitting || uploading > 0) return;
 		const body = draftBody.trim();
 		if (!body) {
 			showToast('请输入评论内容', 'error');
@@ -110,7 +136,7 @@
 
 	async function submitReply(parentId: string, event: SubmitEvent) {
 		event.preventDefault();
-		if (replySubmitting) return;
+		if (replySubmitting || uploading > 0) return;
 		const body = replyDraft.trim();
 		if (!body) {
 			showToast('请输入回复内容', 'error');
@@ -270,23 +296,37 @@
 
 		<form onsubmit={submitComment} class="p-3.5">
 			<textarea
+				bind:this={draftEl}
+				use:attach={attachOpts}
 				bind:value={draftBody}
 				rows={3}
 				maxlength={8000}
 				disabled={!auth.user}
-				placeholder={auth.user ? '支持 Markdown，评论将公开保存在 GitHub Discussions 中…' : '使用 GitHub 登录后即可发表评论或回应…'}
+				placeholder={auth.user ? '支持 Markdown，可拖入或粘贴图片/文件，评论将公开保存在 GitHub Discussions 中…' : '使用 GitHub 登录后即可发表评论或回应…'}
 				class="w-full resize-y rounded-lg border border-line bg-bg px-3.5 py-2.5 text-sm leading-relaxed text-fg placeholder:text-muted/75 focus:border-accent focus:outline-none disabled:opacity-70"
 			></textarea>
 
 			<div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-				<span class="text-xs text-muted">支持 Markdown 语法</span>
+				<span class="flex items-center gap-3 text-xs text-muted">
+					<span>支持 Markdown 语法</span>
+					{#if auth.user}
+						<button
+							type="button"
+							onclick={() => pickFiles(draftEl)}
+							title="也可以直接把文件拖进输入框或粘贴图片（单个文件 ≤ {MAX_UPLOAD_BYTES / 1024 / 1024} MB）"
+							class="cursor-pointer underline underline-offset-2 hover:text-accent"
+						>
+							添加图片/文件
+						</button>
+					{/if}
+				</span>
 				{#if auth.user}
 					<button
 						type="submit"
-						disabled={submitting || !draftBody.trim()}
+						disabled={submitting || uploading > 0 || !draftBody.trim()}
 						class="cursor-pointer rounded-md bg-accent px-4 py-1.5 text-xs font-medium text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
 					>
-						{submitting ? '正在发送…' : '评论'}
+						{uploading > 0 ? '上传中…' : submitting ? '正在发送…' : '评论'}
 					</button>
 				{:else if auth.oauthEnabled}
 					<button
@@ -435,12 +475,21 @@
 							{#if replyTargetId === c.id}
 								<form onsubmit={(e) => submitReply(c.id, e)} class="mt-3 flex flex-col gap-2">
 									<textarea
+										bind:this={replyEl}
+										use:attach={attachOpts}
 										bind:value={replyDraft}
 										rows={2}
 										placeholder="写下回复（支持 Markdown）…"
 										class="w-full resize-y rounded-lg border border-line bg-panel px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
 									></textarea>
-									<div class="flex justify-end gap-2">
+									<div class="flex items-center justify-end gap-2">
+										<button
+											type="button"
+											onclick={() => pickFiles(replyEl)}
+											class="mr-auto cursor-pointer text-xs text-muted underline underline-offset-2 hover:text-accent"
+										>
+											添加图片/文件
+										</button>
 										<button
 											type="button"
 											onclick={() => (replyTargetId = null)}
@@ -450,7 +499,7 @@
 										</button>
 										<button
 											type="submit"
-											disabled={replySubmitting || !replyDraft.trim()}
+											disabled={replySubmitting || uploading > 0 || !replyDraft.trim()}
 											class="cursor-pointer rounded-md bg-accent px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
 										>
 											{replySubmitting ? '发送中…' : '回复'}

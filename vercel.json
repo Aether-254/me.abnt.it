@@ -3,6 +3,9 @@
 	"framework": "sveltekit",
 	"installCommand": "pnpm install --frozen-lockfile",
 	"buildCommand": "pnpm build",
+	"git": {
+		"deploymentEnabled": { "comment-uploads": false }
+	},
 	"headers": [
 		{
 			"source": "/giscus/theme.css",
