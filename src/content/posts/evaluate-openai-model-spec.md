@@ -5,8 +5,8 @@ summary: >-
   结合 OpenAI 2026-10-29 版 Model Spec 与真实运维聊聊狗屁通是如何被调教成一个对着 4.8G 镜像狂跑八次
   sha256sum、改了 0 行代码、最后当场拔网线的木乃伊的。
 tags:
-  - GPT
-  - LLM
+  - gpt
+  - llm
   - evaluate
 draft: false
 ---
