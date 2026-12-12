@@ -35,7 +35,8 @@
 			</div>
 		{/each}
 	</div>
-<h2>我的 GPG Key</h2>
+	<h2 class="eyebrow mt-12">我的 GPG Key</h2>
+<code>
 -----BEGIN PGP PUBLIC KEY BLOCK-----
 
 mQINBGouT7YBEACkV2cO/qhajeGvwmSpSaR3wUO38xtEfBCwQI2k5yC7oen39+Ds
@@ -102,4 +103,5 @@ jitksLAEakMb96zpB5ZUz8bbChOFZI99UznxbSQNIVfT6kj2xHe4Ie7uTVMxCJ5v
 EiKrx8tEOZEMPbIys1eTC22zDGzUXek+Gg==
 =mGdw
 -----END PGP PUBLIC KEY BLOCK-----
+</code>
 </section>
