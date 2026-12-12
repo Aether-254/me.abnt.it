@@ -10,6 +10,8 @@ tags:
   - evaluate
 draft: false
 ---
+&gt; 本文章已发布到 \[[me.abnt.it](http://me.abnt.it)\]([http://me.abnt.it/blog/evaluate-openai-model-spec](http://me.abnt.it/blog/evaluate-pcl-ce)) 并以 \[CC BY 4.0\]([https://creativecommons.org/licenses/by/4.0/deed.en](https://creativecommons.org/licenses/by/4.0/deed.en)) 授权。
+
 在公元 2026 年，[OpenAI](https://openai.com) 端出了他引以为傲的 [2026-10-29 版 Model Spec](https://model-spec.openai.com/2026-10-29.html)。
 笔者刚刚打开这篇如同长征一样长达两万五千里的技术法典的不到 1 普朗克时间内我的蒙古程度就瞬间达到了20261029%。
 
