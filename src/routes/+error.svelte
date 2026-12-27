@@ -12,7 +12,7 @@
 </script>
 
 <section class="mx-auto max-w-3xl px-6 py-32 text-center">
-	<p class="font-serif text-6xl font-semibold text-accent">{page.status}</p>
+	<p class="text-6xl font-semibold text-accent">{page.status}</p>
 	<p class="mt-4 text-muted">{message}</p>
 	<a href="/" class="mt-8 inline-block text-sm text-muted hover:text-accent">&larr; 回到首页</a>
 </section>

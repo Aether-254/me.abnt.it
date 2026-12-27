@@ -31,8 +31,8 @@
 <div class="flex min-h-dvh flex-col">
 	<header class="sticky top-0 z-10 border-b border-line/70 bg-bg/80 backdrop-blur">
 		<nav class="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-			<a href="/" class="font-serif text-lg font-semibold tracking-tight">
-				{site.name}<span class="text-accent">.</span>
+			<a href="/" class="text-lg font-semibold">
+				{site.name}
 			</a>
 			<ul class="flex gap-1 text-sm">
 				{#each nav as item}

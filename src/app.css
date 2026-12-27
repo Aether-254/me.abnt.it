@@ -1,39 +1,38 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
 
-/* Warm paper palette. Light by default, follows the OS in dark mode. */
+/* Cool grey palette with link blue. Light by default, follows the OS in dark mode. */
 :root {
 	color-scheme: light dark;
-	--bg: #faf7f2;
-	--panel: #fffdf9;
-	--subtle: #f2ede5;
-	--line: #e6ddcf;
-	--accent-subtle: #c2410c14;
-	--fg: #1f1b16;
-	--muted: #6f6558;
-	--accent: #c2410c;
-	--accent-2: #0f766e;
-	--shadow: 0 1px 2px rgb(60 40 20 / 0.05), 0 4px 14px -6px rgb(60 40 20 / 0.12);
+	--bg: #f3f5f7;
+	--panel: #fbfcfd;
+	--subtle: #e8ecf0;
+	--line: #d5dbe2;
+	--accent-subtle: #1f55b514;
+	--fg: #1c2229;
+	--muted: #586370;
+	--accent: #1f55b5;
+	--accent-2: #3d6b35;
+	--shadow: 0 1px 2px rgb(20 30 45 / 0.05), 0 4px 14px -6px rgb(20 30 45 / 0.12);
 }
 
 @media (prefers-color-scheme: dark) {
 	:root {
-		--bg: #15110d;
-		--panel: #1d1812;
-		--subtle: #241e17;
-		--line: #342c22;
-		--accent-subtle: #fb923c1a;
-		--fg: #f1eadf;
-		--muted: #a29788;
-		--accent: #fb923c;
-		--accent-2: #5eead4;
+		--bg: #1d2228;
+		--panel: #252b33;
+		--subtle: #2b323b;
+		--line: #3a434e;
+		--accent-subtle: #8fb8f51a;
+		--fg: #e3e8ed;
+		--muted: #9aa6b3;
+		--accent: #8fb8f5;
+		--accent-2: #a3cf97;
 		--shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 6px 18px -8px rgb(0 0 0 / 0.5);
 	}
 }
 
 @theme inline {
 	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-	--font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', 'SimSun', Georgia, serif;
 	--font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
 	--color-bg: var(--bg);
 	--color-panel: var(--panel);
@@ -50,13 +49,6 @@ html {
 	background: var(--color-bg);
 	color: var(--color-fg);
 	scroll-behavior: smooth;
-}
-
-/* Serif headings carry the editorial feel; body stays sans. */
-h1,
-h2:not(.font-mono, .font-sans, .eyebrow),
-h3:not(.font-mono, .font-sans) {
-	font-family: var(--font-serif);
 }
 
 ::selection {
@@ -114,7 +106,7 @@ a.rounded-xl {
 	--tw-prose-kbd: var(--fg);
 	--tw-prose-code: var(--fg);
 	--tw-prose-pre-code: #e6edf3;
-	--tw-prose-pre-bg: #1b1712;
+	--tw-prose-pre-bg: #181c21;
 	--tw-prose-th-borders: var(--line);
 	--tw-prose-td-borders: var(--line);
 }
@@ -146,8 +138,8 @@ article h1 {
 
 /* Code blocks stay dark in both schemes (shiki github-dark-default). */
 .prose :where(pre) {
-	background: #1b1712 !important;
-	border: 1px solid #342c22;
+	background: #181c21 !important;
+	border: 1px solid #3a434e;
 	border-radius: 0.75rem;
 	padding: 1rem 1.25rem;
 	font-size: 0.875rem;
@@ -209,9 +201,9 @@ mark.annotation-mark[data-active='true'] {
 }
 .gsc-markdown pre {
 	overflow-x: auto;
-	background: #1b1712;
+	background: #181c21;
 	color: #e6edf3;
-	border: 1px solid #342c22;
+	border: 1px solid #3a434e;
 	border-radius: 0.5rem;
 	padding: 0.75rem 1rem;
 	margin: 0.5rem 0;

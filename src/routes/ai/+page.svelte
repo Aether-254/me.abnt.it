@@ -79,20 +79,20 @@
 			</div>
 			<div>
 				<dt class="eyebrow flex items-center gap-1.5"><StatIcon name="tokens" />{L.totalTokens}</dt>
-				<dd class="mt-2 font-serif text-2xl">{fmtTokens(ai.totalTokens)}</dd>
+				<dd class="mt-2 text-2xl">{fmtTokens(ai.totalTokens)}</dd>
 			</div>
 			<div>
 				<dt class="eyebrow flex items-center gap-1.5"><StatIcon name="cost" />{L.totalCost}</dt>
-				<dd class="mt-2 font-serif text-2xl">{fmtCost(ai.totalCost)}</dd>
+				<dd class="mt-2 text-2xl">{fmtCost(ai.totalCost)}</dd>
 				<dd class="mt-1 text-xs text-muted">{L.costNote}</dd>
 			</div>
 			<div>
 				<dt class="eyebrow flex items-center gap-1.5"><StatIcon name="messages" />{L.messages}</dt>
-				<dd class="mt-2 font-serif text-2xl">{ai.sessions.toLocaleString('en-US')}</dd>
+				<dd class="mt-2 text-2xl">{ai.sessions.toLocaleString('en-US')}</dd>
 			</div>
 			<div>
 				<dt class="eyebrow flex items-center gap-1.5"><StatIcon name="days" />{L.activeDays}</dt>
-				<dd class="mt-2 font-serif text-2xl">{ai.activeDays} <span class="font-sans text-sm text-muted">/ {ai.days}</span></dd>
+				<dd class="mt-2 text-2xl">{ai.activeDays} <span class="font-sans text-sm text-muted">/ {ai.days}</span></dd>
 			</div>
 		</dl>
 
