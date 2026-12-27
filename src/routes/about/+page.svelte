@@ -10,11 +10,13 @@
 		<h1 class="text-2xl font-semibold">关于</h1>
 
 		<h2 class="mt-10 text-lg font-semibold">联系</h2>
-		<dl class="mt-4 grid grid-cols-[5rem_minmax(0,1fr)] gap-y-2">
+		<dl class="mt-4 grid grid-cols-[6rem_minmax(0,1fr)] gap-y-2">
 			<dt class="text-muted">邮箱</dt>
 			<dd><a href="mailto:{site.email}" class="text-link">{site.email}</a></dd>
 			<dt class="text-muted">GitHub</dt>
 			<dd><a href={site.github} target="_blank" rel="noopener" class="text-link">Aether-254</a></dd>
+			<dt class="text-muted">LINUX DO</dt>
+			<dd><a href={site.linuxdo} target="_blank" rel="noopener" class="text-link">Aether_254</a></dd>
 			<dt class="text-muted">Bilibili</dt>
 			<dd><a href={site.bilibili} target="_blank" rel="noopener" class="text-link">Aether_255</a></dd>
 			<dt class="text-muted">所在地</dt>
