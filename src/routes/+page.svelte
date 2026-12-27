@@ -23,7 +23,7 @@
 		<h1 class="font-sans text-2xl font-semibold">{site.name}</h1>
 		<div class="mt-4 space-y-4 text-lg leading-relaxed">
 			<p>
-				人在{site.location}。写 Minecraft mod 写得最久，最近在弄红包站，还有一只蚂蚁。
+				人在{site.location}。写 Minecraft mod，最近在弄红包站，还有一只不上高速的蚂蚁。
 			</p>
 			<p>
 				博客目前主要用来骂软件和模型。想找我可以发<a href="mailto:{site.email}" class="text-link">邮件</a>，代码在
@@ -31,9 +31,15 @@
 				<a href={site.bilibili} target="_blank" rel="noopener" class="text-link">B 站</a>。
 			</p>
 		</div>
+	</div>
 
+	<aside class="max-w-[21rem] lg:sticky lg:top-24 lg:row-span-2 lg:self-start">
+		<LangtonAnt />
+	</aside>
+
+	<div class="max-w-2xl">
 		{#if data.posts.length}
-			<h2 class="mt-14 font-sans text-lg font-semibold">写的</h2>
+			<h2 class="font-sans text-lg font-semibold">写的</h2>
 			<ul class="mt-4 space-y-6">
 				{#each data.posts as p}
 					<li>
@@ -53,8 +59,4 @@
 		{@render projectList(earlier)}
 		<p class="mt-6"><a href="/projects" class="text-link">GitHub 上的全部仓库</a></p>
 	</div>
-
-	<aside class="max-w-sm lg:sticky lg:top-24 lg:self-start">
-		<LangtonAnt />
-	</aside>
 </div>

@@ -36,9 +36,14 @@ export const current: Project[] = [
 		desc: '又一个红包站。站里的单位是 💧，能提回 LDC。'
 	},
 	{
+		name: '不建高速公路的兰顿蚂蚁',
+		href: 'https://langton.abnt.it',
+		desc: '三十多年没人找到的反例，12 月 16 日被 Gundersen 找到了。这里收着大家后来找到的起点和证明。'
+	},
+	{
 		name: 'langtonsant',
 		href: 'https://github.com/Aether-254/langtonsant',
-		desc: '用 Lean 4 证兰顿蚂蚁最后都会走上公路。现在只证出几类初态，完整的猜想还没有。'
+		desc: '我自己那份蚂蚁的 Lean 4 证明：单个黑格、高速公路的周期、螺旋的轮廓。'
 	},
 	{
 		name: 'hb-cli',

@@ -39,7 +39,7 @@
 					<li>
 						<a
 							href={item.href}
-							class="rounded-md px-3 py-1.5 transition-colors hover:bg-panel hover:text-fg {active(item.href) ? 'text-fg' : 'text-muted'}"
+							class="rounded-md px-1.5 py-1.5 whitespace-nowrap sm:px-3 transition-colors hover:bg-panel hover:text-fg {active(item.href) ? 'text-fg' : 'text-muted'}"
 							aria-current={active(item.href) ? 'page' : undefined}
 						>{item.label}</a>
 					</li>

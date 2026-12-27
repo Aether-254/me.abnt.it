@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 
-	// 空白初态下约一万步后进入周期 104 的公路，末尾几百步留给公路走到画布边缘。
-	const W = 84;
-	const H = 56;
-	const START_X = 52;
-	const START_Y = 25;
-	const LAST = 11600;
-	const PER_FRAME = 12;
+	// Bartosz Naskręcki 的 9 格起点（langton.abnt.it/#9）：蚂蚁在 (0, 0) 朝北，y 轴向上。
+	// 从这里出发不会建高速公路，螺旋一直往外长，长到画布边缘就停。
+	const SEED = [[-2, 1], [2, 7], [3, 4], [3, 14], [4, 4], [4, 7], [4, 11], [5, 5], [5, 8]];
+	const W = 112;
+	const H = 112;
+	const START_X = 53;
+	const START_Y = 57;
+	const LAST = 42000;
+	const PER_FRAME = 40;
 
 	let canvas: HTMLCanvasElement;
 	let step = $state(0);
@@ -71,6 +73,7 @@
 		start = () => {
 			cancelAnimationFrame(raf);
 			cells.fill(0);
+			for (const [sx, sy] of SEED) cells[(START_Y - sy) * W + START_X + sx] = 1;
 			x = START_X;
 			y = START_Y;
 			dir = 0;
@@ -96,10 +99,10 @@
 		bind:this={canvas}
 		width={W}
 		height={H}
-		class="block aspect-[3/2] w-full text-fg [image-rendering:pixelated]"
-	>兰顿蚂蚁从空白棋盘出发的运行过程</canvas>
+		class="block aspect-square w-full text-fg [image-rendering:pixelated]"
+	>兰顿蚂蚁从 9 个黑格出发，一圈圈往外绕，不建高速公路</canvas>
 	<figcaption class="mt-3 flex items-baseline justify-between gap-4 text-sm text-muted">
-		<a href="https://github.com/Aether-254/langtonsant" target="_blank" rel="noopener" class="text-link">兰顿蚂蚁</a>
+		<a href="https://langton.abnt.it/#9" target="_blank" rel="noopener" class="text-link">Naskręcki 的 9 格</a>
 		<span class="tabular-nums">第 {step} 步</span>
 		<button type="button" onclick={() => start()} class="cursor-pointer hover:text-fg {running || !step ? 'invisible' : ''}">再跑一次</button>
 	</figcaption>
