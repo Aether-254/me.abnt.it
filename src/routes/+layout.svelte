@@ -59,6 +59,7 @@
 				<a href={site.github} class="hover:text-accent">GitHub</a>
 				<a href={site.bilibili} class="hover:text-accent">Bilibili</a>
 				<a href="/rss.xml" class="hover:text-accent">RSS</a>
+				<a href="https://html.forum/aviary?from=aether-254-99c4f5b3" class="hover:text-accent">百鸟驿</a>
 			</span>
 		</div>
 	</footer>
