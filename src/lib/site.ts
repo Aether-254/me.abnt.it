@@ -3,7 +3,7 @@ export const site = {
 	handle: 'Aether-254',
 	url: 'https://me.abnt.it',
 	title: 'Aether_254',
-	description: 'Aether_254 的个人主页与博客：Minecraft mod 开发、Unity 游戏、LLM 基础设施与逆向分析。',
+	description: 'Aether_254 的主页和博客。写 Minecraft mod、红包站和 Lean 证明，也写文章骂软件。',
 	location: '上海',
 	email: '484029294@qq.com',
 	github: 'https://github.com/Aether-254',
@@ -23,54 +23,64 @@ export const skills: { group: string; items: string[] }[] = [
 	{ group: '游戏', items: ['Unity', 'Minecraft Fabric / NeoForge', 'Mixin'] }
 ];
 
-export const now = [
-	{ title: 'Minecraft mod', detail: 'Java / Kotlin / Gradle / GLSL。在做 Create 生态的附属 mod，以及 Fabric 1.21.11 的版本移植。' },
-	{ title: 'LLM / ML', detail: '模型部署与推理网关（Docker / k8s）。运维公益的 Aether API（api.abnt.it）及其付费版本 Aether Pro（pro.abnt.it，面向 GPT 与 Claude 系列模型的商业中转站）。' },
-	{ title: 'Unity 游戏', detail: 'Equilibrium：一款以真实物理与化学为基础的 2D 硬核工厂建造游戏（C#）。' },
-	{ title: '逆向与安全', detail: 'Java Agent 反作弊分析、VMProtect 样本分析、Windows 取证。' }
-];
+export interface Project {
+	name: string;
+	href: string;
+	desc: string;
+}
 
-export const featured = [
+export const current: Project[] = [
 	{
-		name: 'ask-jev',
-		repo: 'Aether-254/ask-jev',
-		tag: 'TypeScript · MCP / AI',
-		desc: 'TypeSafe Jev 的 Codex / Claude 插件，支持 choice、score、noul 以及批量结构化判断。'
+		name: 'Drip',
+		href: 'https://drip.abnt.it',
+		desc: '又一个红包站。站里的单位是 💧，能提回 LDC。'
+	},
+	{
+		name: 'langtonsant',
+		href: 'https://github.com/Aether-254/langtonsant',
+		desc: '用 Lean 4 证兰顿蚂蚁最后都会走上公路。现在只证出几类初态，完整的猜想还没有。'
+	},
+	{
+		name: 'hb-cli',
+		href: 'https://github.com/Aetherfield/hb-cli',
+		desc: '在终端里看红包、抢红包，Go 写的。'
 	},
 	{
 		name: 'Equilibrium',
-		repo: 'Aether-254/Equilibrium_pub',
-		tag: 'Unity · C#',
-		desc: '2D 硬核工厂建造游戏。经济系统是“活”的，生产链则建立在真实的物理与化学之上。'
+		href: 'https://github.com/Aether-254/Equilibrium_pub',
+		desc: '2D 工厂游戏。原先用 Unity，已经弃了，正在换引擎。'
+	}
+];
+
+export const earlier: Project[] = [
+	{
+		name: 'HB Relay',
+		href: 'https://hbp.abnt.it',
+		desc: '让 New API 这类站不写代码就能接 lafish 红包站的三方积分。'
 	},
 	{
-		name: 'LeavesHack 1.21.11',
-		repo: 'Aether-254/LeavesHack_1.21.11',
-		tag: 'Java · Fabric',
-		desc: '为无政府服务器的生存体验打造的客户端模组合集。'
+		name: 'Create 附属',
+		href: 'https://github.com/Aether-254?tab=repositories&q=create-',
+		desc: '十几个机械动力附属：仓库互联、正则过滤、递归打包、应力历史。'
 	},
 	{
 		name: 'Selective-XRay',
-		repo: 'Aether-254/Selective-XRay',
-		tag: 'Java · Fabric / Quilt / NeoForge',
-		desc: '可配置的客户端 X-ray 渲染器，同时支持 Fabric、Quilt 与 NeoForge。'
+		href: 'https://github.com/Aether-254/Selective-XRay',
+		desc: '能自己挑方块的 X-ray，Fabric、Quilt、NeoForge 都能用。'
 	},
 	{
-		name: 'Create 附属系列',
-		repo: 'Aether-254?tab=repositories&q=create-',
-		tag: 'Java · NeoForge 1.21.1 / Fabric 1.21.11',
-		desc: '十余个 Create（机械动力）附属，涵盖仓库互联、正则过滤、递归打包、应力历史等功能。'
+		name: 'LeavesHack',
+		href: 'https://github.com/Aether-254/LeavesHack_1.21.11',
+		desc: '无政府服用的客户端，1.21.11。'
 	},
 	{
 		name: 'LECIA.Enhanced',
-		repo: 'Aether-254/LECIA.Enhanced',
-		tag: 'C# · 硬件',
-		desc: '把 ClassIsland 的课表通过串口或 UDP 推送到 ESP32 等外部设备。'
+		href: 'https://github.com/Aether-254/LECIA.Enhanced',
+		desc: '把 ClassIsland 的课表推到 ESP32 上，走串口或 UDP。'
 	},
 	{
-		name: 'repo_health',
-		repo: 'Aether-254/repo_health',
-		tag: 'Python · CLI',
-		desc: '扫描任意 GitHub 仓库，输出一份仓库健康度摘要。'
+		name: 'ask-jev',
+		href: 'https://github.com/Aether-254/ask-jev',
+		desc: 'TypeSafe Jev 的 Codex / Claude 插件。'
 	}
 ];

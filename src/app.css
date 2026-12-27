@@ -87,6 +87,17 @@ a.rounded-xl {
 	color: var(--color-muted);
 }
 
+.text-link {
+	color: var(--color-accent);
+	text-decoration: underline;
+	text-decoration-color: color-mix(in oklab, var(--color-accent) 35%, transparent);
+	text-underline-offset: 0.22em;
+}
+
+.text-link:hover {
+	text-decoration-color: currentColor;
+}
+
 /* Typography plugin colours follow the theme variables, so one class works in light and dark. */
 .prose {
 	--tw-prose-body: var(--fg);
