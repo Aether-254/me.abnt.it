@@ -3,7 +3,7 @@ export const site = {
 	handle: 'Aether-254',
 	url: 'https://me.abnt.it',
 	title: 'Aether_254',
-	description: 'Aether_254 的主页和博客。写 Minecraft mod、红包站和 Lean 证明，也写文章骂软件。',
+	description: 'Aether_254 的主页和博客。',
 	location: '上海',
 	email: '484029294@qq.com',
 	github: 'https://github.com/Aether-254',
@@ -53,7 +53,7 @@ export const current: Project[] = [
 	{
 		name: 'Equilibrium',
 		href: 'https://github.com/Aether-254/Equilibrium_pub',
-		desc: '2D 工厂游戏。原先用 Unity，已经弃了，正在换引擎。'
+		desc: '2D 工厂游戏，从 Unity 换到了 Godot。'
 	}
 ];
 

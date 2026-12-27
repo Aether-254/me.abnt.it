@@ -21,16 +21,11 @@
 <div class="mx-auto grid max-w-5xl gap-x-16 gap-y-14 px-6 pt-14 pb-20 md:pt-20 lg:grid-cols-[minmax(0,1fr)_21rem]">
 	<div class="max-w-2xl">
 		<h1 class="font-sans text-2xl font-semibold">{site.name}</h1>
-		<div class="mt-4 space-y-4 text-lg leading-relaxed">
-			<p>
-				人在{site.location}。写 Minecraft mod，最近在弄红包站，还有一只不上高速的蚂蚁。
-			</p>
-			<p>
-				博客目前主要用来骂软件和模型。想找我可以发<a href="mailto:{site.email}" class="text-link">邮件</a>，代码在
-				<a href={site.github} target="_blank" rel="noopener" class="text-link">GitHub</a>，视频在
-				<a href={site.bilibili} target="_blank" rel="noopener" class="text-link">B 站</a>。
-			</p>
-		</div>
+		<ul class="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+			<li><a href={site.github} target="_blank" rel="noopener" class="text-link">GitHub</a></li>
+			<li><a href={site.bilibili} target="_blank" rel="noopener" class="text-link">Bilibili</a></li>
+			<li><a href="mailto:{site.email}" class="text-link">{site.email}</a></li>
+		</ul>
 	</div>
 
 	<aside class="max-w-[21rem] lg:sticky lg:top-24 lg:row-span-2 lg:self-start">
