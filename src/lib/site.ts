@@ -10,19 +10,6 @@ export const site = {
 	bilibili: 'https://space.bilibili.com/650545272'
 };
 
-export const links: { label: string; href: string; note: string; featured?: boolean }[] = [
-	{ label: 'GitHub', href: site.github, note: '@Aether-254' },
-	{ label: 'Bilibili', href: site.bilibili, note: 'Aether_255' },
-	{ label: '邮箱', href: `mailto:${site.email}`, note: site.email },
-];
-
-export const skills: { group: string; items: string[] }[] = [
-	{ group: '编程语言', items: ['C', 'C++', 'C#', 'Java', 'Kotlin', 'Python', 'TypeScript', 'JavaScript', 'GLSL'] },
-	{ group: '前端', items: ['Svelte', 'React', 'Vue', 'Next.js', 'Tailwind CSS', 'Electron'] },
-	{ group: '运行与构建', items: ['Node.js', 'Gradle', 'Docker', 'Kubernetes', 'Git'] },
-	{ group: '游戏', items: ['Unity', 'Minecraft Fabric / NeoForge', 'Mixin'] }
-];
-
 export interface Project {
 	name: string;
 	href: string;
