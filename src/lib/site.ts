@@ -8,7 +8,7 @@ export const site = {
 	email: 'aether@abnt.it',
 	github: 'https://github.com/Aether-254',
 	bilibili: 'https://space.bilibili.com/650545272',
-	linuxdo: 'https://linux.do/u/Aether_254'
+	linuxdo: 'https://linux.do/u/Aether254'
 };
 
 export interface Project {

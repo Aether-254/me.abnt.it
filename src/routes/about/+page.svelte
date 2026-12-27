@@ -16,7 +16,7 @@
 			<dt class="text-muted">GitHub</dt>
 			<dd><a href={site.github} target="_blank" rel="noopener" class="text-link">Aether-254</a></dd>
 			<dt class="text-muted">LINUX DO</dt>
-			<dd><a href={site.linuxdo} target="_blank" rel="noopener" class="text-link">Aether_254</a></dd>
+			<dd><a href={site.linuxdo} target="_blank" rel="noopener" class="text-link">Aether254</a></dd>
 			<dt class="text-muted">Bilibili</dt>
 			<dd><a href={site.bilibili} target="_blank" rel="noopener" class="text-link">Aether_255</a></dd>
 			<dt class="text-muted">所在地</dt>
